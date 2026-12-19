@@ -15,12 +15,16 @@ class CyberpunkPalette {
     this.trueBlack = false,
     this.vivid = false,
     this.surface,
+    this.isCinema = false,
   });
 
   /// A seeded duo-tone palette (gradient background like Neon Purple) whose
   /// [primary] is used as-is instead of `ColorScheme.fromSeed`'s tone — the
   /// seeded tone of a neon green is a soft mint. Dark text sits on it.
   final bool vivid;
+
+  /// Independent Maher cinema color system, opt-in per viewer.
+  final bool isCinema;
 
   /// A hand-built scheme on these surfaces (Graphite: charcoal), like
   /// [trueBlack] on black: the accent stays as given, nothing seeded.

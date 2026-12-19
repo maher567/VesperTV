@@ -309,6 +309,7 @@ class SettingsCatalog {
     ('pl', 'Polski'),
     ('uk', 'Українська'),
     ('pt', 'Português (Portugal)'),
+    ('ar', 'العربية (تجريبية)'),
   ];
 
   static String languageLabel(String setting) => setting == 'auto'

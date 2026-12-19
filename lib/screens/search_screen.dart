@@ -26,6 +26,7 @@ import '../services/playback_service.dart';
 import '../services/play_on_tv/play_on_tv_items.dart';
 import '../services/playlist_manager.dart';
 import '../services/search_sort.dart';
+import '../services/maher_content_search.dart';
 import '../services/search_title_groups.dart';
 import '../services/user_activity.dart';
 import '../utils/catalog_year_filter.dart';
@@ -220,6 +221,17 @@ class _SearchScreenState extends State<SearchScreen> {
   /// last letter still ran between letters, the way to the next one taking
   /// longer (owner, 1261). Now a keystroke only updates the field.
   String _shown = '';
+  ContentSearchScope? _searchScope;
+  int _searchGeneration = 0;
+
+  bool _scopeCurrent(ContentSearchScope scope) =>
+      mounted &&
+      identical(_searchScope, scope) &&
+      scope.matches(
+        query: _query.trim(),
+        viewer: context.read<StorageService>().viewerGeneration,
+        generation: _searchGeneration,
+      );
 
   // ---- Sort and Year chips (Movies, TV Shows, Media Hub) ------------------
   // cillfog (Discord, 2026-12-08) and the owner: "newer" or by years.
@@ -817,17 +829,21 @@ class _SearchScreenState extends State<SearchScreen> {
   void _applyQuery(String trimmed) {
     if (!mounted) return;
     _clearHub();
+    _searchScope = ContentSearchScope(
+      query: trimmed,
+      viewer: context.read<StorageService>().viewerGeneration,
+      generation: ++_searchGeneration,
+    );
     final programmes =
         TitleSearch(trimmed).compact.runes.length >= programmeSearchMinLetters;
     final catalog =
         trimmed.isNotEmpty && context.read<PlaylistManager>().hasCatalogDb;
     setState(() {
       _shown = trimmed;
-      if (!programmes) _programmes = null;
-      if (!catalog) {
-        _dbVodResults = null;
-        _dbSeriesResults = null;
-      }
+      // Do not render a previous query's results under the new query.
+      _programmes = null;
+      _dbVodResults = null;
+      _dbSeriesResults = null;
     });
     if (trimmed.isEmpty) return;
     if (programmes) _askOneAtATime('programmes', trimmed, _runProgrammeSearch);
@@ -858,7 +874,7 @@ class _SearchScreenState extends State<SearchScreen> {
     _asking.add(kind);
     unawaited(
       ask(query).catchError((Object e) {
-        debugPrint('Search: $kind failed: $e');
+        debugPrint('Search: $kind failed: ${e.runtimeType}');
       }).whenComplete(() {
         _asking.remove(kind);
         final next = _waitingAsk.remove(kind);
@@ -870,6 +886,8 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   Future<void> _runDbSearch(String query) async {
+    final scope = _searchScope;
+    if (scope == null || scope.query != query || !_scopeCurrent(scope)) return;
     // Settings > General hides Movies/TV Shows: no catalog scan either.
     if (context.read<AppPreferences>().hideMoviesShows) return;
     final playlist = context.read<PlaylistManager>();
@@ -881,11 +899,12 @@ class _SearchScreenState extends State<SearchScreen> {
     // PlaylistManager.searchVisibleVod's doc comment for why a direct DB
     // search has no hidden-group awareness at all.
     final vod = await playlist.searchVisibleVod(query, playlistIds);
+    if (!_scopeCurrent(scope)) return;
     final series = await playlist.searchVisibleSeries(query, playlistIds);
     // The query field may have moved on to something else (or been
     // cleared) by the time this actually returns — a stale result
     // overwriting a newer/empty one would flash wrong results on screen.
-    if (!mounted || _query.trim() != query) return;
+    if (!_scopeCurrent(scope)) return;
     setState(() {
       _dbVodResults = vod;
       _dbSeriesResults = series;
@@ -904,6 +923,8 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   Future<void> _runHubSearch(String query) async {
+    final scope = _searchScope;
+    if (scope == null || scope.query != query || !_scopeCurrent(scope)) return;
     if (context.read<AppPreferences>().hideArchive) return;
     final service = context.read<ArchiveService>();
     if (service.enabledSources.isEmpty) return;
@@ -913,12 +934,8 @@ class _SearchScreenState extends State<SearchScreen> {
       _hubMovies = [];
       _hubShows = [];
     });
-    final viewer = context.read<StorageService>().viewerGeneration;
     bool current() =>
-        mounted &&
-        _query.trim() == query &&
-        generation == _hubSearchGeneration &&
-        context.read<StorageService>().viewerGeneration == viewer;
+        _scopeCurrent(scope) && generation == _hubSearchGeneration;
     List<(ArchiveSource, ArchiveMeta)> flatten(List<ArchiveRow> rows) {
       final seen = <String>{};
       return [
@@ -944,7 +961,11 @@ class _SearchScreenState extends State<SearchScreen> {
           byId[id] = item;
         }
       }
-      return byId.values.toList();
+      return rankUnifiedContent(
+        byId.values,
+        query: query,
+        titleOf: (item) => item.$2.name,
+      );
     }
 
     Future<List<(ArchiveSource, ArchiveMeta)>> find(ArchiveType type) async {
@@ -1047,13 +1068,15 @@ class _SearchScreenState extends State<SearchScreen> {
   /// each on the first of the viewer's channels showing that guide channel.
   Future<void> _runProgrammeSearch(String query) async {
     final epg = _guide;
-    if (!mounted || epg == null) return;
+    final scope = _searchScope;
+    if (epg == null || scope == null || scope.query != query ||
+        !_scopeCurrent(scope)) return;
     if (TitleSearch(query).compact.runes.length < programmeSearchMinLetters) {
       return;
     }
     final playlist = context.read<PlaylistManager>();
     final found = await epg.searchProgrammes(query);
-    if (!mounted || _query.trim() != query) return;
+    if (!_scopeCurrent(scope)) return;
     final byEpg = <String, Channel>{};
     for (final c in playlist.searchChannels()) {
       byEpg.putIfAbsent(normalizeEpgId(c.epgId), () => c);
@@ -1441,7 +1464,12 @@ class _SearchScreenState extends State<SearchScreen> {
                 (PosterCard.wideStyleWidth * _scale));
     final scheme = Theme.of(context).colorScheme;
     final q = _shown.toLowerCase();
-    final rows = q.isEmpty ? const <_ResultRow>[] : _buildRows(playlist, q);
+    final scope = _searchScope;
+    final sameViewer = scope != null &&
+        scope.viewer == context.read<StorageService>().viewerGeneration;
+    final rows = q.isEmpty || !sameViewer
+        ? const <_ResultRow>[]
+        : _buildRows(playlist, q);
     if (_focusResultsWhenReady && rows.isNotEmpty) {
       _focusResultsWhenReady = false;
       final first = rows.first.firstFocusNode;

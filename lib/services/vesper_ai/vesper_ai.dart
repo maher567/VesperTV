@@ -114,7 +114,7 @@ class VesperAi {
     if (command != null) {
       final result = await box.call(command.tool, command.args);
       _rememberFeeds(command.tool, command.args, result);
-      if (!result.containsKey('error') || ai == null) {
+      if (!result.containsKey('error') || ai == null || command.localOnly) {
         debugPrint('VesperAi: command ${command.tool} '
             '${result.containsKey('error') ? 'failed' : 'ok'}');
         return describeResult(command, result);
@@ -398,7 +398,10 @@ class VesperAi {
   }
 
   /// "help" / "what can you do".
-  static String helpText(bool withAi) => withAi
+  static String helpText(bool withAi) => L10n.code == 'ar'
+      ? tr('Arabic local assistant help') +
+          (withAi ? ' ${tr("Optional AI is configured.")}' : '')
+      : withAi
       ? tr(
           'Ask me anything about what\'s on: "play TSN 1", "what\'s on tonight", "put on the Habs game", "make me a movie night list for Friday", "hide every Turkish group", "go back 30 seconds".')
       : tr(

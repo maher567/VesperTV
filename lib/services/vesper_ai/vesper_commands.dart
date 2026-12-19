@@ -1,10 +1,15 @@
 import '../../utils/title_search.dart';
 
+part 'maher_arabic_commands.dart';
+
 /// A sentence understood without any AI: which tool to run with what.
 class VesperCommand {
-  const VesperCommand(this.tool, [this.args = const {}]);
+  const VesperCommand(this.tool, [this.args = const {}, this.localOnly = false]);
   final String tool;
   final Map<String, Object?> args;
+
+  /// Explicit local commands must not fall back to remote AI on failure.
+  final bool localOnly;
 
   @override
   String toString() => '$tool $args';
@@ -19,6 +24,8 @@ class VesperCommand {
 /// Matching is done on [TitleSearch.fold]ed text (lowercase, no accents,
 /// punctuation as spaces), so the patterns below are written that way.
 VesperCommand? parseVesperCommand(String spoken) {
+  final arabic = parseMaherArabicCommand(spoken);
+  if (arabic != null) return arabic;
   final folded = TitleSearch.fold(spoken).trim();
   // Before the fillers: "what can you do" holds one ("can you").
   if (_help.contains(folded)) return const VesperCommand('help');

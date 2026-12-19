@@ -386,8 +386,10 @@ String? eventNotStartedMessage(String channelName, String error,
   final start = event.start.toLocal();
   final local = at.toLocal();
   final time = TimeFormat.hm.format(start);
-  final days = DateTime(start.year, start.month, start.day)
-      .difference(DateTime(local.year, local.month, local.day))
+  // Compare calendar dates, not elapsed local-midnight durations:
+  // a daylight-saving transition can make a calendar day 23 or 25 hours.
+  final days = DateTime.utc(start.year, start.month, start.day)
+      .difference(DateTime.utc(local.year, local.month, local.day))
       .inDays;
   if (days <= 0) return tr('This event starts at {time}.', {'time': time});
   if (days == 1) {

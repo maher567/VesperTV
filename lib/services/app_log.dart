@@ -19,7 +19,7 @@ import 'device_defaults.dart';
 import 'device_memory_service.dart';
 import 'episode_alerts_background.dart';
 import 'sports_phone_notifications.dart';
-import 'phone_pairing_service.dart' show kPairRelayBase, kRelayAppHeaders;
+import 'phone_pairing_service.dart' show kPairRelayBase, kRelayAppHeaders, independentPairRelayAvailable;
 import 'playlist_user_agent.dart';
 
 /// Settings > Device & data > Send log. Keeps the app's own `print` /
@@ -364,6 +364,9 @@ class AppLog {
   /// Posts [text] (already redacted) under [code]. Throws on failure;
   /// [TooManyLogsException] when the relay's per-device limit is hit.
   static Future<void> send(String code, String text) async {
+    if (!independentPairRelayAvailable) {
+      throw StateError('Independent log relay is not configured.');
+    }
     final body = utf8.encode(text);
     // The relay takes at most 1 MB; keep the end (the newest lines).
     final trimmed = body.length > 900 * 1024

@@ -128,7 +128,7 @@ void main() {
       final u = await service('1.0.71').checkForUpdate();
       expect(u?.version, '1.0.72');
       expect(u?.testBuild, isFalse);
-      expect(asked, ['/repos/NoXqc/VesperTV/releases/latest']);
+      expect(asked, ['/repos/maher567/VesperTV/releases/latest']);
     });
 
     test('test channel: the newest test build', () async {

@@ -33,10 +33,25 @@ void main() {
     expect(eventNotStartedMessage(slot, 'HTTP 404', now: before), isNotNull);
   });
 
+  // Use calendar dates in the viewer's time zone rather than assuming
+  // a fixed number of hours places the event on the following local day.
+  final localStart = start.toLocal();
+  DateTime localDayBefore(int days) =>
+      DateTime(localStart.year, localStart.month, localStart.day - days, 12);
+
   test('tomorrow: says so', () {
     final said = eventNotStartedMessage(slot, '[HTTP 404 Not Found]',
-        now: start.subtract(const Duration(hours: 30)));
+        now: localDayBefore(1));
     expect(said, contains('tomorrow'));
+    expect(said, contains(at(start)));
+  });
+
+  test('two calendar days away: shows the date, not tomorrow', () {
+    final said = eventNotStartedMessage(slot, '[HTTP 404 Not Found]',
+        now: localDayBefore(2));
+    expect(said, isNotNull);
+    expect(said, isNot(contains('tomorrow')));
+    expect(said, contains(at(start)));
   });
 
   test('not for an event that started, another error, or a plain channel', () {

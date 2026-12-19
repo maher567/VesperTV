@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
 
+import 'ar.dart';
 import 'de.dart';
 import 'el.dart';
 import 'es.dart';
@@ -49,6 +50,7 @@ class L10n {
     Locale('pl'),
     Locale('uk'),
     Locale('pt'),
+    Locale('ar'),
   ];
 
   static bool _supported(String c) => c == 'en' || _dictionaries.containsKey(c);
@@ -73,6 +75,7 @@ const Map<String, Map<String, String>> _dictionaries = {
   'pl': kPl,
   'uk': kUk,
   'pt': kPt,
+  'ar': kAr,
 };
 
 /// Texts that name debrid / torrent / usenet / Stremio services
@@ -127,8 +130,51 @@ String _deOrdinal(String n) => '$n.';
 String _plOrdinal(String n) => '$n.';
 String _ukOrdinal(String n) => '$n-й';
 String _ptOrdinal(String n) => '$n.º';
+String _arOrdinal(String n) => n;
 
 const Map<String, _SportsLanguage> _sportsLanguages = {
+  'ar': _SportsLanguage(
+    ordinal: _arOrdinal,
+    overtime: 'وقت إضافي',
+    shootout: 'ركلات ترجيح',
+    words: {
+      "Final": "انتهت",
+      "Halftime": "استراحة بين الشوطين",
+      "Half": "شوط",
+      "Delayed": "متأخرة",
+      "Rain Delay": "تأخير بسبب المطر",
+      "Postponed": "مؤجلة",
+      "Canceled": "ملغاة",
+      "Cancelled": "ملغاة",
+      "Suspended": "متوقفة",
+      "Forfeit": "انسحاب",
+      "End of": "نهاية",
+      "End": "نهاية",
+      "Top": "أعلى",
+      "Bot": "أسفل",
+      "Bottom": "أسفل",
+      "Mid": "منتصف",
+      "Middle": "منتصف",
+      "OT": "وقت إضافي",
+      "SO": "ركلات ترجيح",
+      "FT": "انتهت",
+      "HT": "استراحة",
+      "AET": "بعد الوقت الإضافي",
+      "Pens": "ركلات ترجيح",
+      "Intermission": "استراحة",
+      "Quarter": "ربع",
+      "Period": "فترة",
+      "Inning": "شوط",
+      "Round": "جولة",
+      "Race": "سباق",
+      "Qualifying": "تصفيات",
+      "Complete": "مكتملة",
+      "In Progress": "جارية",
+      "Play Complete": "انتهت الجولة",
+      "Scheduled": "مجدولة",
+      "Lap": "لفة",
+    },
+  ),
   'fr': _SportsLanguage(
     ordinal: _frOrdinal,
     overtime: 'prol.',

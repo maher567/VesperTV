@@ -89,6 +89,7 @@ import '../widgets/ink_layer.dart';
 import '../widgets/desktop_video_status.dart';
 import '../widgets/plane_video.dart';
 import '../widgets/team_match_card.dart';
+import '../widgets/maher_home_section.dart';
 import '../utils/focus_look.dart';
 
 /// The Home page (top of the tabs column, or Settings > Startup > Open on:
@@ -2128,15 +2129,17 @@ class _HomeScreenState extends State<HomeScreen> {
       }
       return KeyEventResult.handled;
     }
-    if (key == LogicalKeyboardKey.arrowRight) {
-      if (i < row.items.length - 1) _focusCard(_row, i + 1);
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.arrowLeft) {
-      // First card of a row: stay. Left there kept dropping out of Home to
-      // the IPTV home (owner, 2026-11-05); Back, or Up to the profiles
-      // strip then Left, still leaves.
-      if (i > 0) _focusCard(_row, i - 1);
+    if (key == LogicalKeyboardKey.arrowRight ||
+        key == LogicalKeyboardKey.arrowLeft) {
+      // ListView follows Directionality; the physical D-pad must match
+      // its visual order. Stay at the edge instead of leaving Home.
+      final next = maherHomeNextIndex(
+        index: i,
+        count: row.items.length,
+        towardRight: key == LogicalKeyboardKey.arrowRight,
+        direction: Directionality.of(context),
+      );
+      if (next != i) _focusCard(_row, next);
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
@@ -2543,7 +2546,7 @@ class _HomeScreenState extends State<HomeScreen> {
     // and the wallpaper, in place of black.
     final deepBlue = prefs.deepBlueOn;
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: prefs.palette.isCinema ? scheme.surface : Colors.black,
       body: DeepBlue(
         on: deepBlue,
         child: FrostScope(
@@ -2870,6 +2873,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final w = poster ? _posterW : _wideW;
     final h = poster ? _posterH : _wideH;
     final look = PosterLook.current;
+    final cinema = context.read<AppPreferences>().palette.isCinema;
     return Column(
       key: _rowKey(row.id),
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2889,7 +2893,12 @@ class _HomeScreenState extends State<HomeScreen> {
                       : Colors.white),
               child: child!,
             ),
-            child: Text(row.title ?? tr(row.kind.title)),
+            child: cinema
+                ? MaherHomeSection(
+                    title: row.title ?? tr(row.kind.title),
+                    count: row.items.length,
+                  )
+                : Text(row.title ?? tr(row.kind.title)),
           ),
         ),
         SizedBox(
@@ -2979,6 +2988,8 @@ class _Backdrop extends StatelessWidget {
     final url = item?.backdropUrl;
     final game = item?.game;
     final size = MediaQuery.sizeOf(context);
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final teamGame = game != null && game.league.kind == SportsKind.team;
     final art = url != null && url.isNotEmpty;
     final wall = !teamGame && !art ? wallpaper : null;
@@ -2989,11 +3000,11 @@ class _Backdrop extends StatelessWidget {
     } else if (art) {
       child = Align(
         key: ValueKey(url),
-        alignment: Alignment.topRight,
+        alignment: AlignmentDirectional.topEnd,
         child: FractionallySizedBox(
           widthFactor: 0.75,
           heightFactor: 0.7,
-          alignment: Alignment.topRight,
+          alignment: AlignmentDirectional.topEnd,
           child: HdNetworkImage(
             url: url,
             kind: ImageKind.backdrop,
@@ -3031,11 +3042,14 @@ class _Backdrop extends StatelessWidget {
             : _artScrim;
     return Stack(fit: StackFit.expand, children: [
       AnimatedSwitcher(
-        duration: cut ? Duration.zero : const Duration(milliseconds: 450),
+        duration: cut || reduceMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 450),
         switchInCurve: Curves.easeOut,
         child: child,
       ),
-      BakedBackdrop(layers: scrim),
+      // Mirror only the scrim, not the content artwork or team logos.
+      Transform.flip(flipX: rtl, child: BakedBackdrop(layers: scrim)),
     ]);
   }
 
@@ -3193,10 +3207,11 @@ class _Hero extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final item = this.item;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(48, 8, 48, 8),
+      padding: const EdgeInsets.symmetric(horizontal: 48, vertical: 8),
       child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 260),
+        duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 260),
         transitionBuilder: (child, a) => FadeTransition(
           opacity: a,
           child: SlideTransition(
@@ -3209,10 +3224,10 @@ class _Hero extends StatelessWidget {
             : ClipRect(
                 key: ValueKey(item.key),
                 child: OverflowBox(
-                alignment: Alignment.bottomLeft,
+                alignment: AlignmentDirectional.bottomStart,
                 maxHeight: double.infinity,
                 child: Align(
-                alignment: Alignment.bottomLeft,
+                alignment: AlignmentDirectional.bottomStart,
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 640),
                   child: item.live && item.game == null
@@ -3247,7 +3262,7 @@ class _Hero extends StatelessWidget {
                                       item.game!.state == GameState.pre
                                           ? TimeFormat.hm.format(
                                               item.game!.start.toLocal())
-                                          : item.game!.statusText,
+                                          : trSports(item.game!.statusText),
                                     ].join('  ·  '),
                                     style: TextStyle(
                                         fontSize: 15,
@@ -3667,7 +3682,7 @@ String _gameMiddle(SportsGame game, bool hideScores) =>
     game.state == GameState.pre
         ? TimeFormat.hm.format(game.start.toLocal())
         : hideScores || game.first.score == null
-            ? game.statusText
+            ? trSports(game.statusText)
             : '${game.first.score} – ${game.second.score}';
 
 /// The colour card's small line under the score: a live game's clock /
@@ -3676,7 +3691,7 @@ String _gameMiddle(SportsGame game, bool hideScores) =>
 String? _gameSub(SportsGame game, bool hideScores) =>
     game.state == GameState.pre || hideScores || game.first.score == null
         ? null
-        : game.statusText;
+        : trSports(game.statusText);
 
 /// Broadcast red whatever the theme (the palette's error colour came out
 /// salmon on Neon Green).
@@ -3850,12 +3865,14 @@ class _HomeCardState extends State<_HomeCard> {
             ),
           );
     final progress = item.progress;
+    final cinema = context.read<AppPreferences>().palette.isCinema;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final card = AnimatedScale(
-      scale: _focused ? 1.08 : 1.0,
-      duration: const Duration(milliseconds: 160),
+      scale: _focused && !reduceMotion ? 1.08 : 1.0,
+      duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 160),
       curve: Curves.easeOut,
       child: _withSweep(teams != null, AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
+        duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 160),
         width: widget.width,
         height: widget.height,
         foregroundDecoration: RefinedFinish.artworkRim(
@@ -3864,7 +3881,7 @@ class _HomeCardState extends State<_HomeCard> {
         decoration: RefinedFinish.decorate(
             context,
             BoxDecoration(
-              color: const Color(0xFF16161A),
+              color: cinema ? scheme.surfaceContainer : const Color(0xFF16161A),
               borderRadius: BorderRadius.circular(widget.radius),
               // A colour card: a hairline edge; focused, a thin gold ring
               // (Quiet: its outline) with, unless Quiet / reduced motion, a
@@ -3879,7 +3896,7 @@ class _HomeCardState extends State<_HomeCard> {
                           : Colors.white10,
                   width: _focused ? (teams != null ? 1.5 : 3) : 1),
               boxShadow: GlassBlur.shadows(
-                  _focused && (teams == null || effects)
+                  _focused && !reduceMotion && (teams == null || effects)
                       ? [
                           teams != null
                               ? BoxShadow(
@@ -3906,7 +3923,9 @@ class _HomeCardState extends State<_HomeCard> {
               kind: ImageKind.backdrop,
               decodeWidth: (widget.width * 2).round(),
               fit: BoxFit.cover,
-              fadeInDuration: const Duration(milliseconds: 200),
+              fadeInDuration: reduceMotion
+                  ? Duration.zero
+                  : const Duration(milliseconds: 200),
               errorWidget: (_) => const SizedBox.shrink(),
             ),
           // A colour game card: over the dark middle, clear of the away
@@ -3978,7 +3997,9 @@ class _HomeCardState extends State<_HomeCard> {
                 style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,
-                    color: _focused ? Colors.white : Colors.white70)),
+                    color: _focused
+                        ? Colors.white
+                        : cinema ? scheme.onSurfaceVariant : Colors.white70)),
             if (!widget.poster &&
                 item.subtitle != null &&
                 item.subtitle!.isNotEmpty)
