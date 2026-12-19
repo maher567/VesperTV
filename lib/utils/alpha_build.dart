@@ -1,6 +1,8 @@
 // Copyright (C) 2026 VesperTV contributors
 // SPDX-License-Identifier: GPL-3.0-only
 
+import 'package:flutter/foundation.dart';
+
 /// The alpha build installed beside VesperTV for the alpha testers (owner,
 /// 2026-12-04): app id com.nox.nox_iptv.alpha, its own data, name, icon and
 /// link scheme. Built with
@@ -14,7 +16,22 @@ const String kAppDisplayName =
     kAlphaBuild ? 'Maher Stream Pro Alpha' : 'Maher Stream Pro';
 
 /// Public Android identity is independent of the legacy internal namespace.
-const String kAppLinkScheme = kAlphaBuild ? 'maherstream-alpha' : 'maherstream';
-const String kAndroidApplicationId = kAlphaBuild
-    ? 'io.github.maher567.streampro.alpha'
-    : 'io.github.maher567.streampro';
+/// Debug Android links target the installed debug variant; desktop links
+/// continue targeting the normal Android app.
+bool get kAndroidDebugBuild =>
+    kDebugMode && !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+String get kAppLinkScheme => maherAppLinkScheme(
+    alpha: kAlphaBuild, debug: kAndroidDebugBuild);
+String get kAndroidApplicationId => maherAndroidApplicationId(
+    alpha: kAlphaBuild, debug: kAndroidDebugBuild);
+
+String maherAppLinkScheme({required bool alpha, required bool debug}) =>
+    'maherstream${alpha ? '-alpha' : ''}${debug ? '-debug' : ''}';
+String maherAndroidApplicationId({required bool alpha, required bool debug}) =>
+    'io.github.maher567.streampro${alpha ? '.alpha' : ''}${debug ? '.debug' : ''}';
+
+bool isMaherAppLinkScheme(String scheme) => const {
+      'maherstream', 'maherstream-alpha', 'maherstream-debug',
+      'maherstream-alpha-debug',
+    }.contains(scheme);

@@ -37,7 +37,7 @@ class TitleLink {
 
   /// [uri] as a title link, or null (another link, or no usable id).
   static TitleLink? parse(Uri uri) {
-    if (uri.host != host) return null;
+    if (!isMaherAppLinkScheme(uri.scheme) || uri.host != host) return null;
     final p = uri.queryParameters;
     final type = switch (p['type']?.trim().toLowerCase()) {
       'movie' || 'film' => ArchiveType.movie,

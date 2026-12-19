@@ -40,6 +40,8 @@ void main() {
     });
 
     test('nothing usable = null', () {
+      expect(_parse('vespertv://title?type=movie&tmdb=1'), isNull);
+      expect(_parse('https://title?type=movie&tmdb=1'), isNull);
       expect(_parse('maherstream://title?type=movie'), isNull);
       expect(_parse('maherstream://title?imdb=tt1234567'), isNull);
       expect(_parse('maherstream://title?type=book&imdb=tt1234567'), isNull);

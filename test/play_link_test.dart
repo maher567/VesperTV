@@ -73,53 +73,58 @@ void main() {
     ];
 
     test('stream_id: the provider id, first playlist first', () {
-      expect(_find('maherstream://play?stream_id=11', channels)?.id, 'a::tsn1');
+      expect(_find('${PlayLink.scheme}://play?stream_id=11', channels)?.id, 'a::tsn1');
       expect(
-          _find('maherstream://play?stream_id=12', channels)?.name, 'Télé-Québec');
-      expect(_find('maherstream://play?stream_id=99', channels), isNull);
+          _find('${PlayLink.scheme}://play?stream_id=12', channels)?.name, 'Télé-Québec');
+      expect(_find('${PlayLink.scheme}://play?stream_id=99', channels), isNull);
       // Never a part of another id.
-      expect(_find('maherstream://play?stream_id=1', channels), isNull);
+      expect(_find('${PlayLink.scheme}://play?stream_id=1', channels), isNull);
     });
 
     test('playlist narrows, ignoring case', () {
       expect(
-          _find('maherstream://play?stream_id=11&playlist=cabin%20%26%20co',
+          _find('${PlayLink.scheme}://play?stream_id=11&playlist=cabin%20%26%20co',
                   channels)
               ?.id,
           'b::tsn1');
       expect(
-          _find('maherstream://play?channel=TSN+1&playlist=Cabin+%26+Co', channels)
+          _find('${PlayLink.scheme}://play?channel=TSN+1&playlist=Cabin+%26+Co', channels)
               ?.id,
           'b::tsn1');
-      expect(_find('maherstream://play?stream_id=11&playlist=Nope', channels),
+      expect(_find('${PlayLink.scheme}://play?stream_id=11&playlist=Nope', channels),
           isNull);
     });
 
     test('channel: as written first, then case, accents and punctuation', () {
-      expect(_find('maherstream://play?channel=ESPN%2B', channels)?.name, 'ESPN+');
-      expect(_find('maherstream://play?channel=ESPN', channels)?.name, 'ESPN');
-      expect(_find('maherstream://play?channel=tele%20quebec', channels)?.name,
+      expect(_find('${PlayLink.scheme}://play?channel=ESPN%2B', channels)?.name, 'ESPN+');
+      expect(_find('${PlayLink.scheme}://play?channel=ESPN', channels)?.name, 'ESPN');
+      expect(_find('${PlayLink.scheme}://play?channel=tele%20quebec', channels)?.name,
           'Télé-Québec');
-      expect(_find('maherstream://play?channel=tsn%201', channels)?.id, 'a::tsn1');
+      expect(_find('${PlayLink.scheme}://play?channel=tsn%201', channels)?.id, 'a::tsn1');
       // The whole name, not a part of it.
-      expect(_find('maherstream://play?channel=TSN', channels), isNull);
+      expect(_find('${PlayLink.scheme}://play?channel=TSN', channels), isNull);
     });
 
     test('nothing to look for, or a broken link', () {
-      expect(_find('maherstream://play', channels), isNull);
-      expect(_find('maherstream://play?stream_id=', channels), isNull);
-      expect(_find('maherstream://play?channel=%20', channels), isNull);
-      expect(_find('maherstream://play?channel=%E9', channels), isNull);
+      expect(_find('${PlayLink.scheme}://play', channels), isNull);
+      expect(_find('${PlayLink.scheme}://play?stream_id=', channels), isNull);
+      expect(_find('${PlayLink.scheme}://play?channel=%20', channels), isNull);
+      expect(_find('${PlayLink.scheme}://play?channel=%E9', channels), isNull);
+    });
+
+    test('rejects upstream links at the Dart boundary', () {
+      expect(_find('vespertv://play?stream_id=11', channels), isNull);
+      expect(_find('https://play?stream_id=11', channels), isNull);
     });
 
     test("a channel's own link finds it again", () {
       final withId = _channel('b', 'x', 'A & B + C', streamId: '77');
-      expect(PlayLink.of(withId), 'maherstream://play?stream_id=77');
+      expect(PlayLink.of(withId), '${PlayLink.scheme}://play?stream_id=77');
       final m3u = _channel('b', 'ch_3', 'A & B + C #1');
       final link = PlayLink.of(m3u, playlistName: 'Cabin & Co');
       expect(
           link,
-          'maherstream://play?channel=A%20%26%20B%20%2B%20C%20%231'
+          '${PlayLink.scheme}://play?channel=A%20%26%20B%20%2B%20C%20%231'
           '&playlist=Cabin%20%26%20Co');
       expect(_find(link, [...channels, m3u])?.id, 'b::ch_3');
     });
@@ -183,7 +188,7 @@ void main() {
     });
 
     Future<String?> resolve(String query) async =>
-        (await PlayLink.resolve(Uri.parse('maherstream://play?$query'), manager))
+        (await PlayLink.resolve(Uri.parse('${PlayLink.scheme}://play?$query'), manager))
             ?.playlistId;
 
     test('what the viewer sees plays, the first playlist first', () async {
@@ -242,7 +247,7 @@ void main() {
         TopNotice.current.value = null;
       });
 
-      pending = 'maherstream://play?channel=cnn&playlist=Cabin';
+      pending = '${PlayLink.scheme}://play?channel=cnn&playlist=Cabin';
       expect(await launcher.hasPendingLink, isTrue);
       await launcher.openPending();
       expect(opened, isEmpty, reason: 'not before a viewer is picked');
@@ -253,7 +258,7 @@ void main() {
       expect(launcher.openedRecently, isTrue);
       expect(TopNotice.current.value, isNull);
 
-      pending = 'maherstream://play?channel=Vault%20One';
+      pending = '${PlayLink.scheme}://play?channel=Vault%20One';
       await launcher.openPending();
       expect(opened.length, 1);
       expect(TopNotice.current.value?.text, 'Channel not found for this link');
@@ -297,7 +302,7 @@ void main() {
 
     testWidgets('the TV shows the link and a QR code', (tester) async {
       await showDialogFor(tester, tv: true);
-      expect(find.text('maherstream://play?channel=CNN&playlist=Home'),
+      expect(find.text('${PlayLink.scheme}://play?channel=CNN&playlist=Home'),
           findsOneWidget);
       expect(find.byType(QrImageView), findsOneWidget);
       expect(find.text('Copy link'), findsNothing);
@@ -320,7 +325,7 @@ void main() {
       await tester.ensureVisible(find.text('Copy link'));
       await tester.tap(find.text('Copy link'));
       await tester.pumpAndSettle();
-      expect(copied, 'maherstream://play?channel=CNN&playlist=Home');
+      expect(copied, '${PlayLink.scheme}://play?channel=CNN&playlist=Home');
       expect(find.text('Link copied'), findsOneWidget);
     });
   });

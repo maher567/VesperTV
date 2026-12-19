@@ -5,16 +5,16 @@ package com.nox.nox_iptv
 
 import android.content.Context
 
-/**
- * The app's own link scheme: `vespertv`, or `vespertv-alpha` for the alpha build installed beside it
- * (`-PvesperAlpha=true`, app id com.nox.nox_iptv.alpha), so each app's launcher cards and sync links open
- * itself and never ask which app to use.
- */
+/** Link identity follows the actual installed variant, including debug. */
 object AppLinks {
-    fun isAlpha(context: Context): Boolean = context.packageName.endsWith(".alpha") || context.packageName.endsWith(".alpha.debug")
+    fun isAlpha(context: Context): Boolean = context.packageName.endsWith(".alpha") ||
+        context.packageName.endsWith(".alpha.debug")
 
-    fun scheme(context: Context): String = if (isAlpha(context)) "maherstream-alpha" else "maherstream"
+    fun scheme(context: Context): String {
+        val base = if (isAlpha(context)) "maherstream-alpha" else "maherstream"
+        return if (context.packageName.endsWith(".debug")) "$base-debug" else base
+    }
 
-    /** A link of either app (a sync page's button names the regular one). */
-    fun isOurs(scheme: String?): Boolean = scheme == "maherstream" || scheme == "maherstream-alpha"
+    fun isOurs(scheme: String?): Boolean = scheme in setOf(
+        "maherstream", "maherstream-alpha", "maherstream-debug", "maherstream-alpha-debug")
 }

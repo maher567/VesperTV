@@ -1,5 +1,5 @@
 name: nox_iptv
-description: "VesperTV - an M3U/EPG IPTV player for Android phones, boxes, and Firesticks."
+description: "Maher Stream Pro - independent media player based on VesperTV."
 publish_to: 'none'
 version: 1.0.77+1356
 
@@ -163,14 +163,10 @@ flutter:
     - assets/news/news-feeds.json
     - assets/vesper_ai/phone.html
 
-# Generates android/ic_launcher (legacy + adaptive) and the ios/web/macos/
-# windows app icons from assets/icon/*.png (see assets/icon/gen_icon.py for
-# how those source images were built). Run with `dart run
-# flutter_launcher_icons`. The Android TV banner is separate — Android TV's
-# leanback launcher has no adaptive-icon equivalent, so that's just a plain
-# drawable replaced by hand (see android/app/src/main/res/drawable*/vespertv_banner.png).
+# Brand sources are generated only by node tools/maher_brand/generate.mjs.
+# Android uses the independent drawable-nodpi resources and compatibility aliases.
 flutter_launcher_icons:
-  android: "vespertv_launcher"
+  android: "maher_launcher"
   ios: true
   image_path: "assets/icon/icon_flat.png"
   adaptive_icon_background: "assets/icon/icon_background.png"

@@ -73,7 +73,7 @@ class YtmLinkCode {
     final uri = Uri.tryParse(link);
     if (uri == null ||
         uri.host != 'ytm' ||
-        (uri.scheme != 'maherstream' && uri.scheme != 'maherstream-alpha')) {
+        !isMaherAppLinkScheme(uri.scheme)) {
       return null;
     }
     final host = uri.queryParameters['h'] ?? '';
