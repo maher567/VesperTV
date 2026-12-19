@@ -9,6 +9,7 @@ import '../models/media_file_info.dart';
 import '../services/aether/aether_player.dart';
 import '../services/desktop_audio.dart';
 import '../services/rebuffer_count.dart';
+import '../services/maher_playback_diagnostics.dart';
 import 'data_pool_card.dart';
 import '../utils/desktop_platform.dart' show isAppleTv, isIosTarget;
 
@@ -196,6 +197,7 @@ class DesktopStreamStats {
 class _DesktopDataPoolCardState extends State<DesktopDataPoolCard> {
   DesktopStreamStats? _stats;
   Timer? _timer;
+  final _sampleGate = PlaybackSampleGate();
 
   @override
   void initState() {
@@ -205,14 +207,40 @@ class _DesktopDataPoolCardState extends State<DesktopDataPoolCard> {
   }
 
   @override
+  void didUpdateWidget(DesktopDataPoolCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.player != widget.player ||
+        oldWidget.channel.id != widget.channel.id ||
+        oldWidget.since != widget.since) {
+      _sampleGate.invalidate();
+      _stats = null;
+      _refresh();
+    }
+  }
+
+  @override
   void dispose() {
     _timer?.cancel();
+    _sampleGate.close();
     super.dispose();
   }
 
   Future<void> _refresh() async {
-    final stats = await DesktopStreamStats.read(widget.player);
-    if (mounted) setState(() => _stats = stats);
+    final token = _sampleGate.begin();
+    if (token == null) return;
+    final player = widget.player;
+    try {
+      final stats = await DesktopStreamStats.read(player);
+      if (mounted && widget.player == player && _sampleGate.accepts(token)) {
+        setState(() => _stats = stats);
+      }
+    } catch (_) {
+      if (mounted && _sampleGate.accepts(token)) {
+        setState(() => _stats = null);
+      }
+    } finally {
+      _sampleGate.finish(token);
+    }
   }
 
   @override
@@ -312,6 +340,8 @@ class _DesktopDataPoolCardState extends State<DesktopDataPoolCard> {
             cache == null
                 ? notReported
                 : tr('{seconds} s', {'seconds': cache.toStringAsFixed(1)})),
+        row(tr('Playback observation'), tr(playbackBufferHint(
+            buffering: player.state.buffering, seconds: cache))),
         // The whole channel / file, not just while this card is open.
         if (RebufferCount.of(player) case final r?)
           row(tr('Rebuffers'), DataPoolCard.rebuffersName(r.count, r.stallMs)),

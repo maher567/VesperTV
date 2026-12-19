@@ -10,6 +10,7 @@ import '../l10n/l10n.dart';
 import '../models/media_file_info.dart';
 import '../utils/video_hdr_report.dart';
 import '../services/subtitle_tracks.dart';
+import '../services/maher_playback_diagnostics.dart';
 
 /// "Data pool" (Settings > General > Data pool display, off by default): a
 /// bottom panel with two tables beside each other, containing the
@@ -92,6 +93,7 @@ class _DataPoolCardState extends State<DataPoolCard> {
   Duration? _buffered;
   bool _read = false;
   Timer? _timer;
+  final _sampleGate = PlaybackSampleGate();
 
   /// First and latest StatsBridge samples; the measured rows average
   /// between them (steadier than one 2 s window — HLS loads in bursts).
@@ -114,7 +116,9 @@ class _DataPoolCardState extends State<DataPoolCard> {
   @override
   void didUpdateWidget(DataPoolCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.controller != widget.controller) {
+    if (oldWidget.controller != widget.controller ||
+        oldWidget.since != widget.since) {
+      _sampleGate.invalidate();
       _videoTracks = const [];
       _audioTracks = const [];
       _buffered = null;
@@ -128,6 +132,7 @@ class _DataPoolCardState extends State<DataPoolCard> {
   @override
   void dispose() {
     _timer?.cancel();
+    _sampleGate.close();
     super.dispose();
   }
 
@@ -142,6 +147,16 @@ class _DataPoolCardState extends State<DataPoolCard> {
   }
 
   Future<void> _refresh() async {
+    final token = _sampleGate.begin();
+    if (token == null) return;
+    try {
+      await _readSample(token);
+    } finally {
+      _sampleGate.finish(token);
+    }
+  }
+
+  Future<void> _readSample(int token) async {
     final c = widget.controller;
     var videoTracks = const <VideoTrack>[];
     var audioTracks = const <VideoAudioTrack>[];
@@ -178,7 +193,7 @@ class _DataPoolCardState extends State<DataPoolCard> {
         }
       }
     }
-    if (!mounted || widget.controller != c) return;
+    if (!mounted || widget.controller != c || !_sampleGate.accepts(token)) return;
     setState(() {
       _videoTracks = videoTracks;
       _audioTracks = audioTracks;
@@ -187,6 +202,9 @@ class _DataPoolCardState extends State<DataPoolCard> {
       if (sample != null) {
         _first ??= sample;
         _last = sample;
+      } else {
+        _first = null;
+        _last = null;
       }
     });
   }
@@ -407,6 +425,9 @@ class _DataPoolCardState extends State<DataPoolCard> {
                     if (_last?['cushionSlow'] == true)
                       tr('building at 96 % speed'),
                   ].join(' · ')),
+        _row(tr('Playback observation'), tr(playbackBufferHint(
+            buffering: value.isBuffering,
+            seconds: buffered == null ? null : buffered.inMilliseconds / 1000))),
         // The whole channel / file, not just while this card is open.
         if (_last?['rebuffers'] case final num n)
           _row(

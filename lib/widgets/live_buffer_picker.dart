@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../l10n/l10n.dart';
 import '../services/storage_service.dart';
 import '../services/vod_buffering.dart';
+import '../services/maher_playback_diagnostics.dart';
 import 'tv_dialog_option.dart';
 
 /// Live buffer choices: how much live video is stored before playing (and
@@ -60,7 +61,18 @@ Future<int?> pickLiveBuffer(BuildContext context) async {
             child: Row(children: [
               Icon(ms == current ? Icons.check_circle : Icons.circle_outlined),
               const SizedBox(width: 12),
-              Text(tr(label)),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(tr(label)),
+                    const SizedBox(height: 3),
+                    Text(tr(liveBufferTradeoff(ms)),
+                        style: Theme.of(dialogContext).textTheme.bodySmall),
+                  ],
+                ),
+              ),
             ]),
           ),
       ],
