@@ -96,6 +96,11 @@ android {
                 // Normal artifact verification remains enabled.
                 it.systemProperty("robolectric.dependency.repo.url",
                     "https://repo.maven.apache.org/maven2")
+                // CI prefetch verifies all SDK jars before the test worker runs.
+                // Keep the normal online resolver for local development.
+                System.getenv("MAHER_ROBOLECTRIC_JARS")?.takeIf { it.isNotBlank() }?.let { dir ->
+                    it.systemProperty("robolectric.dependency.dir", dir)
+                }
                 it.jvmArgs("-Xmx4G")
             }
         }
