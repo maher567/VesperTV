@@ -1,0 +1,50 @@
+name: Independent relay tests
+
+on:
+  push:
+    branches: [chore/backend-readiness]
+  pull_request:
+    paths:
+      - 'tools/pair_relay/**'
+      - '.github/workflows/relay-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  local-relay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PAIR_PUBLIC_BASE: https://relay.example.invalid
+      PAIR_LOG_WEBHOOK: ''
+      PAIR_LOG_READ_KEY: ''
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Python syntax check
+        run: python -m compileall -q tools/pair_relay
+      - name: Disposable loopback API regression tests
+        run: python -m unittest discover -s tools/pair_relay -p 'test_*.py' -v
+      - name: Verify live local relay with disposable data
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PAIR_HOST=127.0.0.1 PAIR_PORT=18930
+          export PAIR_PAGE="$PWD/assets/pair/pair.html"
+          export PAIR_VAULT_DIR="$(mktemp -d)"
+          export PAIR_REQUIRE_APP=1 PAIR_SYNC_REQUIRE_DEVICE=1
+          python tools/pair_relay/relay.py > "$PAIR_VAULT_DIR/relay.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; rm -rf "$PAIR_VAULT_DIR"' EXIT
+          for i in {1..20}; do
+            if curl -fsS http://127.0.0.1:18930/.well-known/assetlinks.json; then break; fi
+            sleep 1
+          done
+          test "$(curl -fsS http://127.0.0.1:18930/.well-known/assetlinks.json)" = '[]'
+          python tools/pair_relay/smoke_sync.py http://127.0.0.1:18930

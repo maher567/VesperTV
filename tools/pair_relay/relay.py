@@ -138,18 +138,10 @@ SYNC_PAGE = os.environ.get(
     "PAIR_SYNC_PAGE", os.path.join(os.path.dirname(__file__), "sync.html"))
 ASSIST_PAGE = os.environ.get(
     "PAIR_ASSIST_PAGE", os.path.join(os.path.dirname(__file__), "assist.html"))
-ASSET_LINKS = json.dumps([{
-    "relation": ["delegate_permission/common.handle_all_urls"],
-    "target": {
-        "namespace": "android_app",
-        "package_name": "com.nox.nox_iptv",
-        # The release signing certificate (CLAUDE.md §5).
-        "sha256_cert_fingerprints": [
-            "C9:2A:34:6A:C5:B6:19:1A:37:3B:35:72:FA:0F:BD:72:"
-            "AB:DD:5F:64:DB:49:7B:D3:21:61:7B:8C:C4:56:24:31"
-        ],
-    },
-}]).encode()
+# Do not advertise a package or certificate until our own signed app and
+# verified HTTPS App Links are explicitly provisioned. The manual code and
+# maherstream:// link remain available.
+ASSET_LINKS = b"[]"
 TTL = 600            # seconds a blob may wait for its TV
 MAX_BODY = 8 * 1024  # an encrypted form is well under 2 KB
 MAX_ITEMS = 2000     # memory cap; oldest are dropped first

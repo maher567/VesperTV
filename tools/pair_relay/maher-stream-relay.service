@@ -1,0 +1,30 @@
+[Unit]
+Description=Maher Stream Pro independent relay
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=maher-stream-relay
+StateDirectoryMode=0700
+Environment=PAIR_HOST=127.0.0.1 PAIR_PORT=8930 PAIR_REQUIRE_APP=1 PAIR_SYNC_REQUIRE_DEVICE=1
+Environment=PAIR_PAGE=/opt/maher-stream-relay/pair.html PAIR_VAULT_DIR=/var/lib/maher-stream-relay
+EnvironmentFile=/etc/maher-stream-relay.env
+ExecStart=/usr/bin/python3 /opt/maher-stream-relay/relay.py
+Restart=on-failure
+RestartSec=3
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+UMask=0077
+MemoryMax=256M
+TasksMax=1024
+
+[Install]
+WantedBy=multi-user.target
