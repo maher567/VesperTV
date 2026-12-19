@@ -220,6 +220,9 @@ String cloudTransferBase = kPairRelayBase;
 Uri _uri(String id) => Uri.parse('$cloudTransferBase/api/v/$id');
 
 Future<http.Response> _call(Future<http.Response> Function() send) async {
+  if (cloudTransferBase.isEmpty) {
+    throw const TransferException(TransferError.unreachable);
+  }
   try {
     final res = await send().timeout(_timeout);
     if (res.statusCode == 429) {

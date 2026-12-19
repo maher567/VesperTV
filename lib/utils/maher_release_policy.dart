@@ -28,3 +28,9 @@ bool isIndependentRelay(String value) {
   final host = uri.host.toLowerCase().replaceFirst(RegExp(r'\.$'), '');
   return host != 'vespertv.app' && !host.endsWith('.vespertv.app');
 }
+
+/// Effective runtime root, never the unvalidated build-time string.
+/// Empty disables the shared relay; strip the optional trailing slash so
+/// all callers construct the same API paths.
+String independentRelayRoot(String value) =>
+    isIndependentRelay(value) ? Uri.parse(value).origin : '';

@@ -14,9 +14,10 @@ import 'package:http/http.dart' as http;
 /// Where the "phone not on this Wi-Fi" QR points. A tiny relay on the
 /// project's VPS (`tools/pair_relay/`): it stores one encrypted blob per
 /// session for a few minutes and never sees the key.
-const String kPairRelayBase = String.fromEnvironment('MAHER_PAIR_RELAY');
+final String kPairRelayBase = independentRelayRoot(
+    const String.fromEnvironment('MAHER_PAIR_RELAY'));
 
-bool get independentPairRelayAvailable => isIndependentRelay(kPairRelayBase);
+bool get independentPairRelayAvailable => kPairRelayBase.isNotEmpty;
 
 /// Sent on every app call to the relay so it can tell the official app from
 /// forks that kept [kPairRelayBase] (forks must run their own relay, see
