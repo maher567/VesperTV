@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:http/http.dart' as http;
 
 import 'device_transfer.dart' show TransferError, TransferException;
+import 'maher_relay_transport.dart';
 import 'phone_pairing_service.dart' show kPairRelayBase, kRelayAppHeaders;
 
 /// Settings > Transfer to another device > **Different network**: the
@@ -137,7 +138,7 @@ Future<CloudTransfer> uploadCloudTransfer(
         jsonEncode({'kind': kind, 'created': created, 'data': payload})));
     return (keys, await sealVaultBlob(keys, clear));
   });
-  final res = await _call(() => http.put(_uri(keys.id),
+  final res = await _call((client) => client.put(_uri(keys.id),
       headers: {
         ...kRelayAppHeaders,
         'Content-Type': 'application/octet-stream',
@@ -171,7 +172,7 @@ Future<Map<String, Object?>> downloadCloudTransfer(String code,
   }
   final keys = await Isolate.run(() => VaultKeys.fromCode(code));
   final res =
-      await _call(() => http.get(_uri(keys.id), headers: kRelayAppHeaders));
+      await _call((client) => client.get(_uri(keys.id), headers: kRelayAppHeaders));
   if (res.statusCode == 404) {
     _refused('download', res.statusCode);
     throw const TransferException(TransferError.notFound);
@@ -204,7 +205,7 @@ Future<Map<String, Object?>> downloadCloudTransfer(String code,
 /// as deleted.
 Future<void> deleteCloudTransfer(String code) async {
   final keys = await Isolate.run(() => VaultKeys.fromCode(code));
-  final res = await _call(() => http.delete(_uri(keys.id),
+  final res = await _call((client) => client.delete(_uri(keys.id),
       headers: {...kRelayAppHeaders, 'X-Vault-Token': keys.token}));
   if (res.statusCode != 204 && res.statusCode != 404) {
     _refused('delete', res.statusCode);
@@ -219,12 +220,14 @@ String cloudTransferBase = kPairRelayBase;
 
 Uri _uri(String id) => Uri.parse('$cloudTransferBase/api/v/$id');
 
-Future<http.Response> _call(Future<http.Response> Function() send) async {
+Future<http.Response> _call(
+    Future<http.Response> Function(http.Client) send) async {
   if (cloudTransferBase.isEmpty) {
     throw const TransferException(TransferError.unreachable);
   }
   try {
-    final res = await send().timeout(_timeout);
+    final res = await withMaherRelayTransport(
+        (client) => send(client).timeout(_timeout));
     if (res.statusCode == 429) {
       _refused('request', res.statusCode);
       throw const TransferException(TransferError.unreachable);

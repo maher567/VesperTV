@@ -6,7 +6,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:http/http.dart' as http;
+import 'maher_relay_transport.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -372,7 +372,7 @@ class AppLog {
     final trimmed = body.length > 900 * 1024
         ? body.sublist(body.length - 900 * 1024)
         : body;
-    final res = await http
+    final res = await withMaherRelayTransport((client) => client
         .post(Uri.parse('$kPairRelayBase/api/log'),
             headers: {
               ...kRelayAppHeaders,
@@ -380,7 +380,7 @@ class AppLog {
               'X-Log-Code': code,
             },
             body: trimmed)
-        .timeout(const Duration(seconds: 30));
+        .timeout(const Duration(seconds: 30)));
     if (res.statusCode == 429) throw const TooManyLogsException();
     if (res.statusCode != 204 && res.statusCode != 200) {
       throw HttpException('HTTP ${res.statusCode}');
