@@ -17,7 +17,7 @@ constexpr UINT kMenuQuit = 2;
 
 constexpr const wchar_t kRunKey[] =
     L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-constexpr const wchar_t kRunValue[] = L"VesperTV";
+constexpr const wchar_t kRunValue[] = L"MaherStreamPro";
 
 std::wstring Wide(const std::string& text) {
   if (text.empty()) return std::wstring();

@@ -26,8 +26,7 @@ class SportsHelper {
 
   /// Where Settings downloads it (docs/addons on vespertv.app; never a
   /// GitHub release asset: the updater installs a release's first .apk).
-  static const addonUrl =
-      'https://vespertv.app/addons/VesperTV-sports-helper.apk';
+  static const addonUrl = '';
 
   /// The hosts the add-on fetches (its HelperRules.ALLOWED): change both.
   static const hosts = {

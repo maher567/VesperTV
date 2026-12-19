@@ -24,7 +24,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   // a second one would share its databases and its port. Show that one.
   if (HANDLE tray = ::OpenMutexW(SYNCHRONIZE, FALSE, kVesperTrayMutex)) {
     ::CloseHandle(tray);
-    HWND other = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"VesperTV");
+    HWND other = ::FindWindowW(L"MAHER_STREAM_PRO_WINDOW", L"Maher Stream Pro");
     if (other != nullptr) {
       if (!background) {
         DWORD pid = 0;
@@ -51,7 +51,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   window.SetStartHidden(background);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
-  if (!window.Create(L"VesperTV", origin, size)) {
+  if (!window.Create(L"Maher Stream Pro", origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

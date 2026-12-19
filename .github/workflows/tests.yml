@@ -38,6 +38,9 @@ jobs:
         env:
           TZ: America/New_York
         run: flutter test test/event_not_started_test.dart
+      - name: Fork identity and relay regression tests
+        if: github.ref_name == 'chore/maher-integration' || github.head_ref == 'chore/maher-integration'
+        run: flutter test test/maher_brand_identity_test.dart test/play_link_test.dart test/title_link_test.dart test/ytm_account_test.dart test/maher_release_policy_test.dart test/maher_relay_boundary_test.dart
       - run: flutter test
 
   native:

@@ -38,15 +38,15 @@
          (android/remotebuttons). Play Protect blocks a sideloaded app that declares
          one, so VesperTV never does again. Signature permission = only our key links. -->
     <permission
-        android:name="com.nox.nox_iptv.permission.REMOTE_KEYS"
+        android:name="${applicationId}.permission.REMOTE_KEYS"
         android:protectionLevel="signature"/>
-    <uses-permission android:name="com.nox.nox_iptv.permission.REMOTE_KEYS"/>
+    <uses-permission android:name="${applicationId}.permission.REMOTE_KEYS"/>
     <!-- The "VesperTV Sports helper" add-on's FetchProvider (SportsHelperLink.kt); declared here too
          so the order the two apps are installed in doesn't matter. -->
     <permission
-        android:name="com.nox.nox_iptv.permission.SPORTS_FETCH"
+        android:name="${applicationId}.permission.SPORTS_FETCH"
         android:protectionLevel="signature"/>
-    <uses-permission android:name="com.nox.nox_iptv.permission.SPORTS_FETCH"/>
+    <uses-permission android:name="${applicationId}.permission.SPORTS_FETCH"/>
     <!-- Not TV-only: phones/tablets can still install and run this fine. -->
     <uses-feature android:name="android.software.leanback" android:required="false"/>
     <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
@@ -136,18 +136,7 @@
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="${linkScheme}" android:host="title"/>
             </intent-filter>
-            <!-- Sync > Link a device's QR, scanned with a phone's camera:
-                 https://pair.vespertv.app/sync#<16-digit code> opens the app
-                 (verified by the relay's /.well-known/assetlinks.json), and
-                 that page's "Open VesperTV" button sends vespertv://sync?c=.
-                 The app asks before joining (SyncLinkBridge.kt). -->
-            <intent-filter android:autoVerify="true">
-                <action android:name="android.intent.action.VIEW"/>
-                <category android:name="android.intent.category.DEFAULT"/>
-                <category android:name="android.intent.category.BROWSABLE"/>
-                <data android:scheme="https" android:host="${pairHost}"
-                    android:path="/sync"/>
-            </intent-filter>
+            <!-- HTTPS App Links disabled pending independent relay and signing. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
@@ -305,9 +294,9 @@
          In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
     <queries>
         <!-- The remote buttons add-on (RemoteKeysLink.kt). -->
-        <package android:name="com.nox.nox_iptv.remotebuttons"/>
+        <package android:name="io.github.maher567.streampro.remotebuttons"/>
         <!-- The Sports helper add-on (SportsHelperLink.kt). -->
-        <package android:name="com.nox.nox_iptv.sportshelper"/>
+        <package android:name="io.github.maher567.streampro.sportshelper"/>
         <!-- Android TV's TvProvider (LauncherChannels.kt). -->
         <provider android:authorities="android.media.tv" />
         <intent>

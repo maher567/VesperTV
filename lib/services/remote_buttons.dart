@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
 import '../utils/constants.dart';
+import '../utils/maher_release_policy.dart';
 import 'app_update_service.dart';
 import 'external_player.dart';
 import 'storage_service.dart';
@@ -658,8 +659,7 @@ class RemoteKeys {
   /// Where the add-on downloads from: small, signed with VesperTV's key,
   /// served by the site (docs/addons/), never attached to a GitHub release
   /// (the updater installs a release's first .apk).
-  static const addonUrl =
-      'https://vespertv.app/addons/VesperTV-remote-buttons.apk';
+  static const addonUrl = '';
 
   /// Null off Android. installed = the add-on is on this device; enabled =
   /// switched on in Android's settings; connected = running (on but not
@@ -694,6 +694,10 @@ class RemoteKeys {
   /// Downloads an add-on APK from [url] and hands it to Android's installer
   /// (also the Sports helper's, `SportsHelper.install`).
   static Future<AddonInstall> installAddonFrom(String url) async {
+    // Never request upstream APKs or install an unapproved add-on.
+    if (!maherUpdatesEnabled || !isMaherReleaseAsset(url)) {
+      return AddonInstall.failed;
+    }
     final updates = AppUpdateService();
     if (!await updates.canRequestInstalls()) {
       await updates.requestInstallPermission();

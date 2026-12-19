@@ -83,9 +83,9 @@ class AssistFrame {
 }
 
 class AssistRelay {
-  AssistRelay({http.Client? client, String base = kPairRelayBase})
+  AssistRelay({http.Client? client, String? base})
       : _client = client ?? http.Client(),
-        _base = base;
+        _base = base ?? kPairRelayBase;
 
   final http.Client _client;
   final String _base;
@@ -114,6 +114,10 @@ class AssistRelay {
 
   Future<http.Response> _call(
       Future<http.Response> Function() run, Duration timeout) async {
+    if (_base.isEmpty) {
+      throw AssistRelayException(AssistRelayProblem.network,
+          'Independent relay not configured');
+    }
     try {
       return await run().timeout(timeout);
     } on AssistRelayException {

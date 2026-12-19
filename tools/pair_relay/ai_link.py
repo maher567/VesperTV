@@ -343,7 +343,21 @@ def reply(h, clock=time.time):
 # back with a code (PKCE S256 checked), and opaque tokens. The MCP endpoint
 # accepts requests with or without a token (the phone page sends none).
 
-ISSUER = os.environ.get("PAIR_PUBLIC_BASE", "https://pair.vespertv.app")
+def independent_public_base(value):
+    """An explicitly independent HTTPS origin, never an upstream URL."""
+    parsed = urllib.parse.urlsplit(value)
+    host = (parsed.hostname or "").rstrip(".").lower()
+    if (parsed.scheme != "https" or not host or parsed.username is not None
+            or parsed.password is not None or parsed.path not in ("", "/")
+            or parsed.query or parsed.fragment or host == "vespertv.app"
+            or host.endswith(".vespertv.app")):
+        raise ValueError("PAIR_PUBLIC_BASE must be an independent HTTPS origin")
+    return value.rstrip("/")
+
+
+# Reserved non-resolving domain until deployment; local CI never contacts it.
+ISSUER = independent_public_base(os.environ.get(
+    "PAIR_PUBLIC_BASE", "https://relay.example.invalid"))
 CODE_TTL = 300
 _codes = {}  # code -> (expires, redirect_uri, challenge, method)
 _codes_lock = threading.Lock()

@@ -1124,6 +1124,14 @@ class SyncClient {
   }
 
   Future<http.Response> _call(Future<http.Response> Function() send) async {
+    // The disabled shared relay produces a relative path. Never send it to
+    // a client or infer a fallback host. Explicit user sync servers remain
+    // supported, including local HTTP servers.
+    final target = Uri.tryParse(root);
+    if (target == null || !target.hasAuthority || target.host.isEmpty ||
+        (target.scheme != 'https' && target.scheme != 'http')) {
+      throw const TransferException(TransferError.unreachable);
+    }
     try {
       var res = await send().timeout(_timeout);
       final again = reauth;

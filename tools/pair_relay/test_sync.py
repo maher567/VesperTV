@@ -82,14 +82,13 @@ class SyncApiTests(unittest.TestCase):
         status, headers, body = self.request(path="/.well-known/assetlinks.json")
         self.assertEqual(status, 200)
         self.assertEqual(headers["Content-Type"], "application/json")
-        target = json.loads(body)[0]["target"]
-        self.assertEqual(target["package_name"], "com.nox.nox_iptv")
-        self.assertEqual(target["sha256_cert_fingerprints"][0].replace(":", "").lower(),
-                         "c92a346ac5b6191a373b3572fa0fbd72abdd5f64db497bd321617b8cc4562431")
+        self.assertEqual(json.loads(body), [])  # No inherited signing identity.
         status, headers, body = self.request(path="/sync")
         self.assertEqual(status, 200)
         self.assertTrue(headers["Content-Type"].startswith("text/html"))
-        self.assertIn(b"Link this phone to VesperTV", body)
+        self.assertIn(b"Link this phone to Maher Stream Pro", body)
+        self.assertIn(b"scheme=maherstream;package=io.github.maher567.streampro", body)
+        self.assertNotIn(b"vespertv.app", body)
         # The page reads the code from the # only; nothing goes to a server.
         self.assertNotIn(b"fetch(", body)
         self.assertNotIn(b"XMLHttpRequest", body)

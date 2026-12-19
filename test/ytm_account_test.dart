@@ -374,7 +374,12 @@ void main() {
     test('a link names only a home-network TV', () {
       final key = base64Url.encode(List.filled(32, 7)).replaceAll('=', '');
       final good = YtmLinkCode.parse(
-          'vespertv-alpha://ytm?h=192.168.1.20:8934&t=abcdefghijklmnopqrstuvwx&k=$key&n=Homatics');
+          'maherstream-alpha://ytm?h=192.168.1.20:8934&t=abcdefghijklmnopqrstuvwx&k=$key&n=Homatics');
+      for (final scheme in ['maherstream', 'maherstream-alpha',
+        'maherstream-debug', 'maherstream-alpha-debug']) {
+        expect(YtmLinkCode.parse('$scheme://ytm?h=192.168.1.20:8934&t=abcdefghijklmnopqrstuvwx&k=$key'), isNotNull);
+      }
+      expect(YtmLinkCode.parse('vespertv://ytm?h=192.168.1.20:8934&t=abcdefghijklmnopqrstuvwx&k=$key'), isNull);
       expect(good?.host, '192.168.1.20:8934');
       expect(good?.tvName, 'Homatics');
       expect(good?.endpoint.toString(),
@@ -388,15 +393,15 @@ void main() {
       ]) {
         expect(
             YtmLinkCode.parse(
-                'vespertv://ytm?h=$host&t=abcdefghijklmnopqrstuvwx&k=$key'),
+                'maherstream://ytm?h=$host&t=abcdefghijklmnopqrstuvwx&k=$key'),
             isNull,
             reason: host);
       }
-      expect(YtmLinkCode.parse('vespertv://ytm?h=10.0.0.5:1&t=short&k=$key'),
+      expect(YtmLinkCode.parse('maherstream://ytm?h=10.0.0.5:1&t=short&k=$key'),
           isNull);
       expect(
           YtmLinkCode.parse(
-              'vespertv://ytm?h=10.0.0.5:1&t=abcdefghijklmnopqrstuvwx&k=AAAA'),
+              'maherstream://ytm?h=10.0.0.5:1&t=abcdefghijklmnopqrstuvwx&k=AAAA'),
           isNull);
       expect(
           YtmLinkCode.parse('https://evil.example/ytm?h=10.0.0.5:1'), isNull);

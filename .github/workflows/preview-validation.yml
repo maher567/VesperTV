@@ -1,0 +1,129 @@
+name: Preview build validation
+
+on:
+  push:
+    branches: [chore/preview-build-validation, chore/independent-identity, chore/android-identity, chore/maher-integration]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.9
+          cache: true
+      - name: Verify generated brand assets
+        if: github.ref_name != 'chore/preview-build-validation'
+        run: |
+          node tools/maher_brand/generate.mjs
+          git diff --exit-code -- assets/icon assets/remote/icon.png web windows/runner/resources/app_icon.ico android/app/src/main/res
+      - run: flutter pub get
+      - run: flutter build windows --release
+      - name: Verify Windows bundle
+        shell: pwsh
+        run: |
+          $bundle = 'build/windows/x64/runner/Release'
+          foreach ($item in @('MaherStreamPro.exe', 'flutter_windows.dll', 'data/flutter_assets', 'data/app.so')) {
+            if (!(Test-Path (Join-Path $bundle $item))) { throw "Missing bundle component: $item" }
+          }
+          Get-FileHash (Join-Path $bundle 'MaherStreamPro.exe') -Algorithm SHA256
+      - name: Assemble local-only portable preview and checksum
+        if: github.ref_name == 'chore/maher-integration'
+        shell: pwsh
+        run: ./tools/maher_build/package-windows.ps1 -SkipBuild
+      # No artifact upload or publication.
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: android/wireguard/go.mod
+          cache-dependency-path: android/wireguard/go.sum
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.9
+          cache: true
+      - name: Verify generated brand assets
+        if: github.ref_name != 'chore/preview-build-validation'
+        run: |
+          node tools/maher_brand/generate.mjs
+          git diff --exit-code -- assets/icon assets/remote/icon.png web windows/runner/resources/app_icon.ico android/app/src/main/res
+      - run: flutter pub get
+      - name: Compile ARM64 debug APK
+        run: flutter build apk --debug --target-platform android-arm64 --android-project-arg=wireguardAbis=arm64-v8a
+      - name: Verify Android output
+        run: |
+          test -s build/app/outputs/flutter-apk/app-debug.apk
+          sha256sum build/app/outputs/flutter-apk/app-debug.apk
+          if [ "$GITHUB_REF_NAME" = 'chore/android-identity' ] || [ "$GITHUB_REF_NAME" = 'chore/maher-integration' ]; then
+            aapt=$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)
+            test -n "$aapt"
+            "$aapt" dump badging build/app/outputs/flutter-apk/app-debug.apk > /tmp/maher-apk.txt
+            grep -F "package: name='io.github.maher567.streampro.debug'" /tmp/maher-apk.txt
+            if [ "$GITHUB_REF_NAME" = 'chore/maher-integration' ]; then
+              "$aapt" dump xmltree build/app/outputs/flutter-apk/app-debug.apk AndroidManifest.xml > /tmp/maher-manifest.txt
+              grep -F 'maherstream-debug' /tmp/maher-manifest.txt
+              grep -F 'io.github.maher567.streampro.debug.permission.REMOTE_KEYS' /tmp/maher-manifest.txt
+              grep -F 'io.github.maher567.streampro.debug.permission.SPORTS_FETCH' /tmp/maher-manifest.txt
+              ! grep -F 'pair.vespertv.app' /tmp/maher-manifest.txt
+              signer="$(dirname "$aapt")/apksigner"
+              "$signer" verify build/app/outputs/flutter-apk/app-debug.apk
+            fi
+          fi
+      # Debug signed, not distributed. No release keys or publishing.
+
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: robolectric-${{ runner.os }}-${{ hashFiles('third_party/video_player_android/android/build.gradle.kts') }}
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.9
+          cache: true
+      - name: Verify generated brand assets
+        if: github.ref_name != 'chore/preview-build-validation'
+        run: |
+          node tools/maher_brand/generate.mjs
+          git diff --exit-code -- assets/icon assets/remote/icon.png web windows/runner/resources/app_icon.ico android/app/src/main/res
+      - run: flutter pub get
+      - run: flutter build apk --config-only
+      - name: Native player tests
+        working-directory: android
+        run: ./gradlew :video_player_android:testDebugUnitTest

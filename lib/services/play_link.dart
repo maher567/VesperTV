@@ -9,8 +9,8 @@ import 'playlist_manager.dart';
 /// A link that plays one live channel, for other apps, remotes and
 /// automations (Android; the manifest's `play` host):
 ///
-/// - `vespertv://play?stream_id=123`: the provider's own stream id (Xtream);
-/// - `vespertv://play?channel=TSN%201`: by name (M3U has no stream id);
+/// - `maherstream://play?stream_id=123`: the provider's own stream id (Xtream);
+/// - `maherstream://play?channel=TSN%201`: by name (M3U has no stream id);
 /// - `&playlist=<name>` narrows either to one playlist.
 ///
 /// Looked up for the viewer in use each time: a hidden, PIN-locked or another
@@ -22,7 +22,7 @@ class PlayLink {
   static const host = 'play';
 
   /// The alpha build's links open the alpha build.
-  static String get scheme => kAlphaBuild ? 'vespertv-alpha' : 'vespertv';
+  static String get scheme => kAppLinkScheme;
 
   /// [channel]'s link. [playlistName] is for a viewer with two or more
   /// playlists, where an id or a name can be in several.
@@ -44,6 +44,7 @@ class PlayLink {
   /// and punctuation.
   static Channel? find(Uri link, Iterable<Channel> channels,
       {required String Function(String playlistId) playlistName}) {
+    if (!isMaherAppLinkScheme(link.scheme) || link.host != host) return null;
     final Map<String, String> p;
     try {
       p = link.queryParameters;

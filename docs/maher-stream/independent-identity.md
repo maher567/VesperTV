@@ -1,0 +1,7 @@
+# Independent identity — Windows and Android artwork
+
+New display name: Maher Stream Pro (alpha and debug labels explicit). Windows executable MaherStreamPro.exe, separate window class, tray mutex and Run registry entry, PE company/product metadata, and new icon (16/32/48/256). The original M + play artwork uses the palette from docs/maher-stream/maher-mark.svg; all four raster files are reproducible without third-party packages via node tools/maher_brand/generate.mjs. CI checks the generator leaves tracked assets unchanged.
+
+Android preview now uses the new launcher icon/banner and display/search labels. **Android application ID and URI scheme remain inherited**, because AppLinks, SyncLinkBridge, the two signature-permission add-ons and other cross-app links need a coordinated audit. Do not install this Android preview alongside upstream or distribute it. Other platform assets (Apple, Linux, web), bundled legacy Android resources, original logos in docs and secondary brand strings remain to be reviewed. Do not run upstream icon generators to produce release assets. The Windows data folder, deep links, other native integrations and remote service isolation still require runtime checks. Original authorship and GPL notices retained. No release or artifact upload enabled.
+
+Work based on the preview-validation branch; merge only after compilation, tests and review. All identities are provisional; no trademark or registration claim.

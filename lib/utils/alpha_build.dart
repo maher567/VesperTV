@@ -1,6 +1,8 @@
 // Copyright (C) 2026 VesperTV contributors
 // SPDX-License-Identifier: GPL-3.0-only
 
+import 'package:flutter/foundation.dart';
+
 /// The alpha build installed beside VesperTV for the alpha testers (owner,
 /// 2026-12-04): app id com.nox.nox_iptv.alpha, its own data, name, icon and
 /// link scheme. Built with
@@ -9,5 +11,27 @@
 /// app); new alpha builds come through the alpha group.
 const bool kAlphaBuild = bool.fromEnvironment('VESPER_ALPHA');
 
-/// The name the app shows for itself: "VesperTV Alpha" in the alpha build.
-const String kAppDisplayName = kAlphaBuild ? 'VesperTV Alpha' : 'VesperTV';
+/// Independent fork display name. Alpha retains a visible preview label.
+const String kAppDisplayName =
+    kAlphaBuild ? 'Maher Stream Pro Alpha' : 'Maher Stream Pro';
+
+/// Public Android identity is independent of the legacy internal namespace.
+/// Debug Android links target the installed debug variant; desktop links
+/// continue targeting the normal Android app.
+bool get kAndroidDebugBuild =>
+    kDebugMode && !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+String get kAppLinkScheme => maherAppLinkScheme(
+    alpha: kAlphaBuild, debug: kAndroidDebugBuild);
+String get kAndroidApplicationId => maherAndroidApplicationId(
+    alpha: kAlphaBuild, debug: kAndroidDebugBuild);
+
+String maherAppLinkScheme({required bool alpha, required bool debug}) =>
+    'maherstream${alpha ? '-alpha' : ''}${debug ? '-debug' : ''}';
+String maherAndroidApplicationId({required bool alpha, required bool debug}) =>
+    'io.github.maher567.streampro${alpha ? '.alpha' : ''}${debug ? '.debug' : ''}';
+
+bool isMaherAppLinkScheme(String scheme) => const {
+      'maherstream', 'maherstream-alpha', 'maherstream-debug',
+      'maherstream-alpha-debug',
+    }.contains(scheme);
