@@ -24,7 +24,7 @@ import java.util.concurrent.Executors
  */
 object SportsHelperLink {
     private const val TAG = "VesperSportsHelper"
-    const val ADDON = "com.nox.nox_iptv.sportshelper"
+    const val ADDON = "io.github.maher567.streampro.sportshelper"
     private const val AUTHORITY = "$ADDON.fetch"
     private val io = Executors.newFixedThreadPool(4)
     private val main = Handler(Looper.getMainLooper())

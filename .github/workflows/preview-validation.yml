@@ -2,7 +2,7 @@ name: Preview build validation
 
 on:
   push:
-    branches: [chore/preview-build-validation, chore/independent-identity]
+    branches: [chore/preview-build-validation, chore/independent-identity, chore/android-identity]
   workflow_dispatch:
 
 permissions:
@@ -26,7 +26,7 @@ jobs:
           flutter-version: 3.47.9
           cache: true
       - name: Verify generated brand assets
-        if: github.ref_name == 'chore/independent-identity'
+        if: github.ref_name != 'chore/preview-build-validation'
         run: |
           node tools/maher_brand/generate.mjs
           git diff --exit-code -- assets/icon/icon_flat.png windows/runner/resources/app_icon.ico android/app/src/main/res/drawable-nodpi/maher_launcher.png android/app/src/main/res/drawable-nodpi/maher_banner.png
@@ -64,7 +64,7 @@ jobs:
           flutter-version: 3.47.9
           cache: true
       - name: Verify generated brand assets
-        if: github.ref_name == 'chore/independent-identity'
+        if: github.ref_name != 'chore/preview-build-validation'
         run: |
           node tools/maher_brand/generate.mjs
           git diff --exit-code -- assets/icon/icon_flat.png windows/runner/resources/app_icon.ico android/app/src/main/res/drawable-nodpi/maher_launcher.png android/app/src/main/res/drawable-nodpi/maher_banner.png
@@ -75,6 +75,12 @@ jobs:
         run: |
           test -s build/app/outputs/flutter-apk/app-debug.apk
           sha256sum build/app/outputs/flutter-apk/app-debug.apk
+          if [ "$GITHUB_REF_NAME" = 'chore/android-identity' ]; then
+            aapt=$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)
+            test -n "$aapt"
+            "$aapt" dump badging build/app/outputs/flutter-apk/app-debug.apk > /tmp/maher-apk.txt
+            grep -F "package: name='io.github.maher567.streampro.debug'" /tmp/maher-apk.txt
+          fi
       # Debug signed, not distributed. No release keys or publishing.
 
   native:
@@ -99,7 +105,7 @@ jobs:
           flutter-version: 3.47.9
           cache: true
       - name: Verify generated brand assets
-        if: github.ref_name == 'chore/independent-identity'
+        if: github.ref_name != 'chore/preview-build-validation'
         run: |
           node tools/maher_brand/generate.mjs
           git diff --exit-code -- assets/icon/icon_flat.png windows/runner/resources/app_icon.ico android/app/src/main/res/drawable-nodpi/maher_launcher.png android/app/src/main/res/drawable-nodpi/maher_banner.png

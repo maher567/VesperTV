@@ -35,9 +35,9 @@ import java.lang.ref.WeakReference
  */
 object RemoteKeysLink {
     private const val TAG = "VesperRemoteKeys"
-    const val ADDON = "com.nox.nox_iptv.remotebuttons"
-    private val linkComponent = ComponentName(ADDON, "$ADDON.LinkService")
-    private val serviceComponent = ComponentName(ADDON, "$ADDON.RemoteKeyService")
+    const val ADDON = "io.github.maher567.streampro.remotebuttons"
+    private val linkComponent = ComponentName(ADDON, "com.nox.nox_iptv.remotebuttons.LinkService")
+    private val serviceComponent = ComponentName(ADDON, "com.nox.nox_iptv.remotebuttons.RemoteKeyService")
 
     private const val HELLO = 1
     private const val STATE = 2

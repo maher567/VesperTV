@@ -47,16 +47,14 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = if (vesperAlpha) "com.nox.nox_iptv.alpha" else "com.nox.nox_iptv"
+        applicationId = if (vesperAlpha) "io.github.maher567.streampro.alpha" else "io.github.maher567.streampro"
         manifestPlaceholders += mapOf(
             "appLabel" to (if (vesperAlpha) "Maher Stream Pro Alpha" else "Maher Stream Pro"),
             "appIcon" to "@drawable/maher_launcher",
             "appBanner" to "@drawable/maher_banner",
             // Launcher cards and the sync page open the app through this scheme: the alpha's own, or a
             // stable app's cards would ask which app opens them.
-            "linkScheme" to (if (vesperAlpha) "vespertv-alpha" else "vespertv"),
-            // The phone-camera sync link stays the regular app's (verified for it only).
-            "pairHost" to (if (vesperAlpha) "alpha.pair.vespertv.app" else "pair.vespertv.app"),
+            "linkScheme" to (if (vesperAlpha) "maherstream-alpha" else "maherstream"),
         )
         // The TV launcher's search (res/xml/searchable.xml, LauncherSearchProvider.kt): an XML
         // resource can't read manifest placeholders, so the provider's authority comes from here.

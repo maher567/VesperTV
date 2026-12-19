@@ -33,7 +33,7 @@ class RemoteShortcut(private val activity: Activity, private val channel: Method
             if (intent.getBooleanExtra(EXTRA, false)) return true
             val data = intent.data ?: return false
             return intent.action == Intent.ACTION_VIEW &&
-                data.scheme?.startsWith("vespertv") == true && data.host == "remote"
+                AppLinks.isOurs(data.scheme) && data.host == "remote"
         }
     }
 
@@ -59,7 +59,7 @@ class RemoteShortcut(private val activity: Activity, private val channel: Method
     }
 
     private fun intent(): Intent {
-        val scheme = if (activity.packageName.contains(".alpha")) "vespertv-alpha" else "vespertv"
+        val scheme = AppLinks.scheme(activity)
         return Intent(Intent.ACTION_VIEW, Uri.parse("$scheme://remote"), activity, MainActivity::class.java)
             .putExtra(EXTRA, true)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)

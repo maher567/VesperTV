@@ -7,9 +7,9 @@ import '../utils/alpha_build.dart';
 /// A link that opens one movie or show by its TMDB / IMDb id (Vesper Home,
 /// GitHub KC900/vesper-home#9, owner 2026-12-16):
 ///
-/// - `vespertv://title?type=movie&imdb=tt1234567`
-/// - `vespertv://title?type=movie&tmdb=12345`
-/// - `vespertv://title?type=series&imdb=tt1234567&tmdb=1399&season=2&episode=4`
+/// - `maherstream://title?type=movie&imdb=tt1234567`
+/// - `maherstream://title?type=movie&tmdb=12345`
+/// - `maherstream://title?type=series&imdb=tt1234567&tmdb=1399&season=2&episode=4`
 ///
 /// imdb or tmdb or both (both = the best match). It opens the title's page,
 /// where the viewer picks the source: Media Hub's page when an add-on can
@@ -23,7 +23,7 @@ class TitleLink {
 
   static const host = 'title';
 
-  static String get scheme => kAlphaBuild ? 'vespertv-alpha' : 'vespertv';
+  static String get scheme => kAppLinkScheme;
 
   final ArchiveType type;
 
