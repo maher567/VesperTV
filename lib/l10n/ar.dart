@@ -344,4 +344,5 @@ const Map<String, String> kAr = {
   "{group} · Now: {now}": "{group} · الآن: {now}",
   "Maher Cinema": "ماهر سينما",
   "Maher OLED": "ماهر OLED",
+  "Items: {n}": "عدد العناصر: {n}",
 };
