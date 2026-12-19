@@ -13,6 +13,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 
 import '../phone_pairing_service.dart' show kPairRelayBase, kRelayAppHeaders;
+import '../maher_relay_transport.dart';
 import 'assist_crypto.dart';
 
 /// Why a relay call failed.
@@ -84,7 +85,7 @@ class AssistFrame {
 
 class AssistRelay {
   AssistRelay({http.Client? client, String? base})
-      : _client = client ?? http.Client(),
+      : _client = MaherRelayTransport(client),
         _base = base ?? kPairRelayBase;
 
   final http.Client _client;

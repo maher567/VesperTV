@@ -11,6 +11,7 @@ import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 
 import 'cloud_transfer.dart';
+import 'maher_relay_transport.dart';
 import 'device_transfer.dart' show TransferError, TransferException;
 import 'phone_pairing_service.dart' show kRelayAppHeaders;
 import 'sync_merge.dart';
@@ -499,7 +500,7 @@ class SyncClient {
       this.appData = false,
       this.tuliprox = false,
       Duration? settle})
-      : _http = client ?? http.Client(),
+      : _http = MaherRelayTransport(client),
         root = root ?? SyncServer.relayRoot,
         _settle = settle ?? appDataSettle;
 

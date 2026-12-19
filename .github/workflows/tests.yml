@@ -41,6 +41,9 @@ jobs:
       - name: Fork identity and relay regression tests
         if: github.ref_name == 'chore/maher-integration' || github.head_ref == 'chore/maher-integration'
         run: flutter test test/maher_brand_identity_test.dart test/play_link_test.dart test/title_link_test.dart test/ytm_account_test.dart test/maher_release_policy_test.dart test/maher_relay_boundary_test.dart
+      - name: Credential-bearing relay transport regressions
+        if: github.head_ref == 'chore/relay-transport-hardening' || github.ref_name == 'chore/relay-transport-hardening'
+        run: flutter test test/maher_relay_transport_test.dart test/maher_relay_boundary_test.dart test/vesper_ai_misc_test.dart test/cloud_transfer_test.dart test/cloud_transfer_log_test.dart test/cloud_sync_test.dart
       - run: flutter test
 
   native:

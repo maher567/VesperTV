@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:nox_iptv/services/phone_pairing_service.dart'
-    show isVpnInterfaceName, kPairRelayBase;
+    show isVpnInterfaceName;
 import 'package:nox_iptv/services/storage_service.dart';
 import 'package:nox_iptv/services/vesper_ai/mcp_bridge.dart';
 import 'package:nox_iptv/utils/constants.dart';
@@ -74,7 +74,15 @@ void main() {
     final storage = StorageService();
     await storage.init();
     final bridge = McpBridge.instance;
-    // Never reach the real relay; a slow empty poll keeps the loop calm.
+    // Use an explicit independent test origin; never reach a real relay.
+    const testOrigin = 'https://relay.example.test';
+    bridge.debugRelayBase = testOrigin;
+    addTearDown(() {
+      bridge.stop();
+      bridge.debugRelayBase = null;
+      bridge.client = http.Client();
+    });
+    // A slow empty poll keeps the loop calm.
     bridge.client = MockClient((_) async {
       await Future<void>.delayed(const Duration(milliseconds: 200));
       return http.Response('', 204);
@@ -84,7 +92,7 @@ void main() {
     expect(bridge.phoneUrl, isNull);
     final url = await bridge.startPhoneLink();
     expect(bridge.phoneLinkActive, isTrue);
-    expect(url, '$kPairRelayBase/ai#${storage.getAiLinkSecret()}');
+    expect(url, '$testOrigin/ai#${storage.getAiLinkSecret()}');
     // AI apps stay off: an AI app using the same link gets nothing.
     for (final method in ['tools/list', 'tools/call']) {
       final out = await bridge.handle({'method': method});
@@ -93,6 +101,23 @@ void main() {
     }
     expect(bridge.enabled, isFalse);
     bridge.stop();
+  });
+
+  test('disabled shared relay does not create an AI link', () async {
+    SharedPreferences.setMockInitialValues({});
+    final storage = StorageService();
+    await storage.init();
+    final bridge = McpBridge.instance;
+    bridge.debugRelayBase = '';
+    addTearDown(() => bridge.debugRelayBase = null);
+    bridge.attach(storage);
+    await bridge.setEnabled(true);
+    expect(await bridge.startPhoneLink(), isNull);
+    expect(bridge.enabled, isFalse);
+    expect(bridge.connectorUrl, isNull);
+    expect(bridge.phoneUrl, isNull);
+    expect(bridge.hubUrl, isNull);
+    expect(storage.getAiLinkSecret(), isNull);
   });
 
   test('a VPN adapter is never the phone address and marks a VPN', () {

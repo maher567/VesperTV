@@ -9,7 +9,7 @@ import '../utils/maher_release_policy.dart';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
-import 'package:http/http.dart' as http;
+import 'maher_relay_transport.dart';
 
 /// Where the "phone not on this Wi-Fi" QR points. A tiny relay on the
 /// project's VPS (`tools/pair_relay/`): it stores one encrypted blob per
@@ -453,10 +453,10 @@ class PhonePairingSession {
     if (!independentPairRelayAvailable || _polling || _done) return;
     _polling = true;
     try {
-      final res = await http
+      final res = await withMaherRelayTransport((client) => client
           .get(Uri.parse('$kPairRelayBase/api/s/$_sessionId'),
               headers: kRelayAppHeaders)
-          .timeout(const Duration(seconds: 8));
+          .timeout(const Duration(seconds: 8)));
       if (res.statusCode != 200) return;
       final result = await decryptRelayPayload(res.body, _key);
       if (result != null) _deliver(result);

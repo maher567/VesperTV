@@ -5,7 +5,9 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import '../../utils/maher_release_policy.dart';
 import '../hub_remote.dart';
+import '../maher_relay_transport.dart';
 import '../phone_pairing_service.dart' show kPairRelayBase, kRelayAppHeaders;
 import '../storage_service.dart';
 import 'phone_mic_server.dart' show askFromPhone;
@@ -28,7 +30,10 @@ class McpBridge {
   static final instance = McpBridge._();
 
   StorageService? _storage;
-  http.Client _client = http.Client();
+  http.Client _client = MaherRelayTransport();
+  String? _testBase;
+  String get _relayBase => _testBase ?? kPairRelayBase;
+  bool get relayAvailable => _relayBase.isNotEmpty;
   bool _running = false;
   int _generation = 0;
 
@@ -39,27 +44,37 @@ class McpBridge {
   final activity = ValueNotifier<List<String>>(const []);
 
   @visibleForTesting
-  set client(http.Client c) => _client = c;
+  set client(http.Client c) {
+    _client.close();
+    _client = MaherRelayTransport(c);
+  }
+
+  @visibleForTesting
+  set debugRelayBase(String? value) {
+    stop();
+    _phoneUntil = null;
+    _testBase = value == null ? null : independentRelayRoot(value);
+  }
 
   void attach(StorageService storage) {
     _storage = storage;
     if (storage.getAiLinkEnabled()) start();
   }
 
-  bool get enabled => _storage?.getAiLinkEnabled() ?? false;
+  bool get enabled => relayAvailable && (_storage?.getAiLinkEnabled() ?? false);
 
   String? get _secret => _storage?.getAiLinkSecret();
 
   String? get connectorUrl {
     final s = _secret;
-    return s == null || !enabled ? null : '$kPairRelayBase/mcp/$s';
+    return s == null || !enabled ? null : '$_relayBase/mcp/$s';
   }
 
   String? get phoneUrl {
     final s = _secret;
     return s == null || !(enabled || phoneLinkActive)
         ? null
-        : '$kPairRelayBase/ai#$s';
+        : '$_relayBase/ai#$s';
   }
 
   /// Settings > Media Hub sources > Manage from phone: the relay's sources
@@ -68,7 +83,7 @@ class McpBridge {
     final s = _secret;
     return s == null || !(enabled || phoneLinkActive)
         ? null
-        : '$kPairRelayBase/hub#$s';
+        : '$_relayBase/hub#$s';
   }
 
   /// Starts (or extends) the phone-only link for the sources page; returns
@@ -87,13 +102,13 @@ class McpBridge {
 
   bool get phoneLinkActive {
     final until = _phoneUntil;
-    return until != null && DateTime.now().isBefore(until);
+    return relayAvailable && until != null && DateTime.now().isBefore(until);
   }
 
   /// Starts (or extends) the phone-only link; returns the phone page URL.
   Future<String?> startPhoneLink() async {
     final storage = _storage;
-    if (storage == null) return null;
+    if (storage == null || !relayAvailable) return null;
     if (storage.getAiLinkSecret() == null) {
       await storage.setAiLinkSecret(newSecret());
     }
@@ -116,6 +131,7 @@ class McpBridge {
   Future<void> setEnabled(bool on) async {
     final storage = _storage;
     if (storage == null) return;
+    on = on && relayAvailable;
     if (on && storage.getAiLinkSecret() == null) {
       await storage.setAiLinkSecret(newSecret());
     }
@@ -138,7 +154,7 @@ class McpBridge {
   }
 
   void start() {
-    if (_running || _secret == null) return;
+    if (_running || _secret == null || !relayAvailable) return;
     _running = true;
     final gen = ++_generation;
     unawaited(_loop(gen));
@@ -167,14 +183,16 @@ class McpBridge {
         break;
       }
       try {
-        final res = await _client.get(Uri.parse('$kPairRelayBase/api/ai/poll'),
+        final res = await _client.get(Uri.parse('$_relayBase/api/ai/poll'),
             headers: {
               ...kRelayAppHeaders,
               'X-Vesper-Link': secret
             }).timeout(const Duration(seconds: 40));
         if (gen != _generation) break;
-        failures = 0;
-        lastContact.value = DateTime.now();
+        if (res.statusCode == 200 || res.statusCode == 204) {
+          failures = 0;
+          lastContact.value = DateTime.now();
+        }
         if (res.statusCode == 200) {
           final item = jsonDecode(utf8.decode(res.bodyBytes));
           if (item is Map && item['id'] is String && item['msg'] is Map) {
@@ -198,6 +216,7 @@ class McpBridge {
 
   Future<void> _answer(
       String secret, String id, Map<String, Object?> msg) async {
+    if (!relayAvailable || secret != _secret) return;
     Map<String, Object?> reply;
     try {
       reply = await handle(msg);
@@ -208,7 +227,7 @@ class McpBridge {
     }
     try {
       await _client
-          .post(Uri.parse('$kPairRelayBase/api/ai/reply'),
+          .post(Uri.parse('$_relayBase/api/ai/reply'),
               headers: {
                 ...kRelayAppHeaders,
                 'X-Vesper-Link': secret,
