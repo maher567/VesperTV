@@ -12,3 +12,9 @@ const bool kAlphaBuild = bool.fromEnvironment('VESPER_ALPHA');
 /// Independent fork display name. Alpha retains a visible preview label.
 const String kAppDisplayName =
     kAlphaBuild ? 'Maher Stream Pro Alpha' : 'Maher Stream Pro';
+
+/// Public Android identity is independent of the legacy internal namespace.
+const String kAppLinkScheme = kAlphaBuild ? 'maherstream-alpha' : 'maherstream';
+const String kAndroidApplicationId = kAlphaBuild
+    ? 'io.github.maher567.streampro.alpha'
+    : 'io.github.maher567.streampro';

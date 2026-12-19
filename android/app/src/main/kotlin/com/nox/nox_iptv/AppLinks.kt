@@ -11,10 +11,10 @@ import android.content.Context
  * itself and never ask which app to use.
  */
 object AppLinks {
-    fun isAlpha(context: Context): Boolean = context.packageName.endsWith(".alpha")
+    fun isAlpha(context: Context): Boolean = context.packageName.endsWith(".alpha") || context.packageName.endsWith(".alpha.debug")
 
-    fun scheme(context: Context): String = if (isAlpha(context)) "vespertv-alpha" else "vespertv"
+    fun scheme(context: Context): String = if (isAlpha(context)) "maherstream-alpha" else "maherstream"
 
     /** A link of either app (a sync page's button names the regular one). */
-    fun isOurs(scheme: String?): Boolean = scheme == "vespertv" || scheme == "vespertv-alpha"
+    fun isOurs(scheme: String?): Boolean = scheme == "maherstream" || scheme == "maherstream-alpha"
 }

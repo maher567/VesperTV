@@ -73,7 +73,7 @@ class YtmLinkCode {
     final uri = Uri.tryParse(link);
     if (uri == null ||
         uri.host != 'ytm' ||
-        (uri.scheme != 'vespertv' && uri.scheme != 'vespertv-alpha')) {
+        (uri.scheme != 'maherstream' && uri.scheme != 'maherstream-alpha')) {
       return null;
     }
     final host = uri.queryParameters['h'] ?? '';
@@ -338,8 +338,8 @@ class YtmLinkServer {
     final config = jsonEncode({
       't': _token,
       'n': tvName,
-      's': kAlphaBuild ? 'vespertv-alpha' : 'vespertv',
-      'p': kAlphaBuild ? 'com.nox.nox_iptv.alpha' : 'com.nox.nox_iptv',
+      's': kAppLinkScheme,
+      'p': kAndroidApplicationId,
     }).replaceAll('<', r'<');
     final title = esc.convert(tr('Link YouTube Music on {tv}', {'tv': tvName}));
     final body = esc.convert(tr(

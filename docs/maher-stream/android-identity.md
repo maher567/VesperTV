@@ -1,0 +1,5 @@
+# Android identity
+
+Provisional applicationId io.github.maher567.streampro (alpha .alpha, debug .debug). The Kotlin namespace and in-process method-channel names intentionally remain unchanged. Launcher/deep-link schemes maherstream and maherstream-alpha; upstream HTTPS App Link filter and receiver parsing removed pending owned domain/signing. Launcher, play/title, remote shortcut and YTM link generators updated. Alpha detection handles alpha debug.
+
+Reserve separate companion IDs and permissions, no upstream add-on APK downloads. Companion apps are not migrated or released; disabled until separately built, audited and signed. Direct sports API remains available. Debug and release currently share the non-alpha URI scheme; YTM browser target is the release package, not debug. Check these flows on a device before distribution. Existing backup/storage names and remaining link strings need audit. No registration or ownership of an Internet domain implied by package ID. No release/signing/artifact upload.
