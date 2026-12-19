@@ -8,6 +8,7 @@ cache="$HOME/.cache/maher-robolectric/4.16"
 mkdir -p "$cache"
 base=https://repo.maven.apache.org/maven2/org/robolectric/android-all-instrumented
 versions=(
+  7.1.0_r7-robolectric-r1-i7
   9-robolectric-4913185-2-i7
   11-robolectric-6757853-i7
   14-robolectric-10818077-i7

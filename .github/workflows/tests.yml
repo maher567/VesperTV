@@ -47,6 +47,15 @@ jobs:
       - name: Verified update and packaging candidate regressions
         if: github.head_ref == 'chore/verified-preview' || github.ref_name == 'chore/verified-preview'
         run: flutter test test/maher_update_transport_test.dart test/app_update_storage_test.dart test/app_update_channel_test.dart test/maher_release_policy_test.dart test/maher_relay_transport_test.dart test/vesper_ai_misc_test.dart test/maher_brand_identity_test.dart
+      - name: Acceptance security and Arabic regression tests
+        if: github.head_ref == 'chore/acceptance-hardening' || github.ref_name == 'chore/acceptance-hardening'
+        run: flutter test test/l10n_arabic_test.dart test/maher_update_transport_test.dart test/app_update_storage_test.dart test/maher_release_policy_test.dart
+      - name: Arabic reference coverage report
+        if: github.head_ref == 'chore/acceptance-hardening' || github.ref_name == 'chore/acceptance-hardening'
+        run: dart tools/maher_build/audit_arabic.dart
+      - name: Independent ZIP verification fixture tests
+        if: github.head_ref == 'chore/acceptance-hardening' || github.ref_name == 'chore/acceptance-hardening'
+        run: python3 -m unittest discover -s tools/maher_build -p test_verify_preview.py -v
       - run: flutter test
 
   native:

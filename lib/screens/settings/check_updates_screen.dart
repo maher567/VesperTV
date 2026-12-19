@@ -174,7 +174,7 @@ class _CheckUpdatesScreenState extends State<CheckUpdatesScreen> {
         builder: (context) => AlertDialog(
           title: Text(tr('Allow installing updates')),
           content: Text(
-            tr('Android needs one-time permission for VesperTV to install an update it downloaded. The next screen is Android\'s own settings — turn the toggle on, then come back here and press Install again.'),
+            tr('Android needs permission to install a verified update. Enable it in Android Settings, then return and press Install again.'),
           ),
           // Plain TextButton/FilledButton left which one has D-pad focus
           // ambiguous — FilledButton's permanent solid fill looks the
@@ -297,9 +297,9 @@ class _CheckUpdatesScreenState extends State<CheckUpdatesScreen> {
               // macOS gets the release's .dmg (since 1.0.73), Windows a zip.
               defaultTargetPlatform == TargetPlatform.macOS
                   ? tr(
-                      'Opens in your browser — open the downloaded file and drag VesperTV into Applications, replacing the old one.')
+                      'Opens in your browser — install only an independently verified macOS package.')
                   : tr(
-                      'Opens in your browser — unzip the download and run VesperTV.exe to update, replacing the old folder.'),
+                      'Opens in your browser — extract the complete ZIP and run MaherStreamPro.exe.'),
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ] else
@@ -397,9 +397,9 @@ class _CheckUpdatesScreenState extends State<CheckUpdatesScreen> {
       const SizedBox(height: 8),
       Text(
         _channel == UpdateChannel.stable
-            ? tr('One tested update a week.')
+            ? tr('Independent preview builds are not released on a fixed schedule.')
             : tr(
-                'Fixes as soon as they are made, before the weekly update. A test build can have new bugs: send a log if something breaks.'),
+                'Test builds may contain bugs. Only install a verified build from the independent project.'),
         style: small,
       ),
     ];

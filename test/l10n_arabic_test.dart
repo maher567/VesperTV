@@ -23,6 +23,23 @@ void main() {
     expect(trSports('2OT'), '2 وقت إضافي');
   });
 
+  test('preview workflows have Arabic labels, not English fallback', () async {
+    await L10n.apply('ar');
+    expect(kAr.length, greaterThanOrEqualTo(1017));
+    for (final key in [
+      'Check for Updates', 'Download & Install', 'Download complete.',
+      'Install', 'Playlist name', 'Playlist added.', 'Backup & restore',
+      'Backup restored', 'Audio & subtitles', 'Preferred audio language',
+      'Search settings', 'Update SHA-256 verification is unavailable.',
+      'Opens in your browser — extract the complete ZIP and run MaherStreamPro.exe.',
+    ]) {
+      expect(kAr[key], isNotNull, reason: key);
+      expect(tr(key), isNot(key), reason: key);
+    }
+    expect(tr('Current version: {currentVersion}', {'currentVersion': '1.0'}),
+        'الإصدار الحالي: 1.0');
+  });
+
   test('Arabic entries preserve interpolation placeholders', () {
     final pattern = RegExp(r'\{[a-zA-Z0-9_]+\}');
     List<String?> placeholders(String value) =>

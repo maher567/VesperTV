@@ -32,22 +32,20 @@ internal object MaherApkPolicy {
         val installed = pm.getPackageInfo(context.packageName, flags)
         val archive = pm.getPackageArchiveInfo(file.path, flags)
             ?: throw IllegalArgumentException("Invalid update APK")
-        require(archive.packageName == context.packageName) {
-            "Update package does not match the installed app"
-        }
-        require(versionCode(archive) > versionCode(installed)) {
-            "Update version must be newer than the installed app"
-        }
-        val current = signers(installed)
-        val incoming = signers(archive)
-        require(current.isNotEmpty() && incoming == current) {
-            "Update signing certificate does not match the installed app"
-        }
         val info = archive.applicationInfo
             ?: throw IllegalArgumentException("Missing APK application information")
         val isDebug = info.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
         val installedDebug = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
-        require(installedDebug || !isDebug) { "Debug APK cannot replace a release app" }
+        MaherApkIdentity.requireNewer(
+            installed = MaherApkIdentity(
+                context.packageName, versionCode(installed),
+                signers(installed).map { it.toCharsString() }.toSet(), installedDebug
+            ),
+            incoming = MaherApkIdentity(
+                archive.packageName, versionCode(archive),
+                signers(archive).map { it.toCharsString() }.toSet(), isDebug
+            )
+        )
         return file
     }
 
