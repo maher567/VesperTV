@@ -90,18 +90,19 @@ const Map<String, Map<String, String>> _streamDictionaries = {
   'pl': kPlStreams,
   'uk': kUkStreams,
   'pt': kPtStreams,
+  'ar': kArStreams,
 };
 
 /// Translate [en] into the current language. `{name}` placeholders are filled
 /// from [args], e.g. `tr('Version {version}', {'version': v})`.
 String tr(String en, [Map<String, Object?> args = const {}]) {
-  var s = _dictionaries[L10n.code]?[en] ??
-      (kAppStoreBinary ? null : _streamDictionaries[L10n.code]?[en]) ??
-      en;
+  final translated = _dictionaries[L10n.code]?[en] ??
+      (kAppStoreBinary ? null : _streamDictionaries[L10n.code]?[en]);
+  var s = translated ?? en;
   args.forEach((k, v) {
     // Older English keys use {s} for an ASCII plural suffix. Arabic
     // number-labelled translations keep the placeholder but not that suffix.
-    final arabicPluralSuffix = L10n.code == 'ar' && kAr.containsKey(en) &&
+    final arabicPluralSuffix = L10n.code == 'ar' && translated != null &&
         k == 's' && (v == '' || v == 's') &&
         RegExp(r'[A-Za-z]\{s\}').hasMatch(en);
     s = s.replaceAll('{$k}', arabicPluralSuffix ? '' : '$v');
