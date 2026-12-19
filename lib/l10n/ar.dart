@@ -4,6 +4,7 @@
 /// Preserve every placeholder; count labels avoid unsupported Arabic plurals.
 const Map<String, String> kAr = {
   "Open Maher Stream Pro": "فتح Maher Stream Pro",
+  "Give this code to the person helping you. They open Maher Stream Pro > Settings > Help > Remote assistance > Help someone.": "أعطِ هذا الرمز لمن يساعدك. عليه فتح Maher Stream Pro ثم الإعدادات > المساعدة > المساعدة عن بُعد > مساعدة شخص.",
   "Home": "الرئيسية",
   "Live TV": "البث المباشر",
   "Movies": "الأفلام",
