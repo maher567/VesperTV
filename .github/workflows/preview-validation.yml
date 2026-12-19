@@ -1,0 +1,95 @@
+name: Preview build validation
+
+on:
+  push:
+    branches: [chore/preview-build-validation]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.9
+          cache: true
+      - run: flutter pub get
+      - run: flutter build windows --release
+      - name: Verify Windows bundle
+        shell: pwsh
+        run: |
+          $bundle = 'build/windows/x64/runner/Release'
+          foreach ($item in @('VesperTV.exe', 'flutter_windows.dll', 'data/flutter_assets', 'data/app.so')) {
+            if (!(Test-Path (Join-Path $bundle $item))) { throw "Missing bundle component: $item" }
+          }
+          Get-FileHash (Join-Path $bundle 'VesperTV.exe') -Algorithm SHA256
+      # Internal compile check only. No artifact upload before brand isolation.
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: android/wireguard/go.mod
+          cache-dependency-path: android/wireguard/go.sum
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.9
+          cache: true
+      - run: flutter pub get
+      - name: Compile ARM64 debug APK
+        run: flutter build apk --debug --target-platform android-arm64 --android-project-arg=wireguardAbis=arm64-v8a
+      - name: Verify Android output
+        run: |
+          test -s build/app/outputs/flutter-apk/app-debug.apk
+          sha256sum build/app/outputs/flutter-apk/app-debug.apk
+      # Debug signed, not distributed. No release keys or publishing.
+
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: robolectric-${{ runner.os }}-${{ hashFiles('third_party/video_player_android/android/build.gradle.kts') }}
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.9
+          cache: true
+      - run: flutter pub get
+      - run: flutter build apk --config-only
+      - name: Native player tests
+        working-directory: android
+        run: ./gradlew :video_player_android:testDebugUnitTest
