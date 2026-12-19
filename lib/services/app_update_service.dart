@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
@@ -13,6 +14,7 @@ import '../l10n/l10n.dart';
 import '../utils/desktop_platform.dart';
 import '../utils/alpha_build.dart';
 import '../utils/maher_release_policy.dart';
+import 'maher_update_transport.dart';
 
 /// Which releases Check for Updates offers (Settings > Check for Updates >
 /// Update channel, this device only). Since 2026-11-21 (owner, AMD's
@@ -37,6 +39,7 @@ class UpdateInfo {
     required this.downloadUrl,
     required this.apkSizeBytes,
     this.testBuild = false,
+    this.assetSha256,
   });
 
   /// The release's tag name (e.g. "3.19.1") — same scheme as the app's own
@@ -50,6 +53,7 @@ class UpdateInfo {
   /// downloading/installing it the way Android does).
   final String downloadUrl;
   final int apkSizeBytes;
+  final String? assetSha256;
 
   /// A GitHub pre-release (Update channel: Test builds).
   final bool testBuild;
@@ -205,13 +209,19 @@ class AppUpdateService {
     final remote = (release['tag_name'] as String).trim();
     final installed = await _installedVersion();
     if (!shouldOffer(remote, installed, channel)) return null;
+    if (_apiClient == null && compareVersions(remote, installed) <= 0) return null;
     final asset = pickAsset(
         (release['assets'] as List).cast<Map<String, dynamic>>(), _os);
     final assetUrl = asset['browser_download_url'] as String;
     if (_apiClient == null && !isMaherReleaseAsset(assetUrl)) {
       throw UpdateDownloadException(tr('Update asset is not from the independent release repository.'));
     }
+    final digest = parseMaherAssetDigest(asset['digest']);
+    if (_apiClient == null && _os == 'android' && digest == null) {
+      throw UpdateDownloadException(tr('Update SHA-256 verification is unavailable.'));
+    }
     return UpdateInfo(
+      assetSha256: digest,
       version: remote,
       releaseNotes: (release['body'] as String?)?.trim() ?? '',
       downloadUrl: assetUrl,
@@ -262,22 +272,22 @@ class AppUpdateService {
 
   /// GitHub's JSON for [url], or null on 304 (see below).
   Future<Object?> _getJson(String url) async {
-    final response = await (_apiClient?.get ?? http.get)(
-      Uri.parse(url),
-      headers: {
-        'Accept': 'application/vnd.github+json',
-        // Reported directly on a Fire Stick: GitHub answered a plain,
-        // header-less GET with 304 Not Modified — something between this
-        // device and GitHub (a carrier/ISP transparent proxy, most
-        // likely) was caching the response and serving a conditional
-        // 304 on our behalf even though this code never sends an
-        // `If-None-Match`/`If-Modified-Since` of its own. These headers
-        // ask any such intermediary not to do that, so a real check
-        // actually reaches GitHub instead of a stale cache entry.
-        'Cache-Control': 'no-cache',
-        'Pragma': 'no-cache',
-      },
-    ).timeout(const Duration(seconds: 15));
+    final client = _apiClient ?? http.Client();
+    final http.Response response;
+    try {
+      final request = http.Request('GET', Uri.parse(url))
+        ..followRedirects = false
+        ..headers.addAll({
+          'Accept': 'application/vnd.github+json',
+          'Cache-Control': 'no-cache',
+          'Pragma': 'no-cache',
+        });
+      response = await (() async =>
+          http.Response.fromStream(await client.send(request)))()
+          .timeout(const Duration(seconds: 15));
+    } finally {
+      if (_apiClient == null) client.close();
+    }
     if (response.statusCode == 304) {
       // Belt-and-suspenders alongside the no-cache headers above: a 304
       // here means "unchanged from whatever's cached," never an actual
@@ -400,7 +410,17 @@ class AppUpdateService {
   /// download of the same name rather than accumulating old ones.
   Future<File> downloadUpdate(String downloadUrl,
       {required int expectedSizeBytes,
+      String? expectedSha256,
       void Function(double fraction)? onProgress}) async {
+    final validDigest = expectedSha256 != null &&
+        RegExp(r'^[0-9a-f]{64}$').hasMatch(expectedSha256);
+    if (_downloadClient == null &&
+        (!maherUpdatesEnabled || !isMaherReleaseAsset(downloadUrl) || !validDigest)) {
+      throw UpdateDownloadException(tr('Independent updates require a verified release asset.'));
+    }
+    if (expectedSha256 != null && !validDigest) {
+      throw UpdateDownloadException(tr('Update SHA-256 verification is unavailable.'));
+    }
     if (expectedSizeBytes <= 0) {
       throw UpdateDownloadException(tr(
           'Could not check the update size. Check for updates and try again.'));
@@ -418,8 +438,10 @@ class AppUpdateService {
     File? file;
     IOSink? sink;
     try {
-      final request = http.Request('GET', Uri.parse(downloadUrl));
-      final response = await client.send(request);
+      final response = _downloadClient == null
+          ? await sendMaherReleaseAsset(client, downloadUrl)
+          : await client.send(http.Request('GET', Uri.parse(downloadUrl))
+              ..followRedirects = false);
       if (response.statusCode != 200) {
         throw UpdateDownloadException(tr('Download failed. Please try again.'));
       }
@@ -440,6 +462,12 @@ class AppUpdateService {
       sink = null;
       if (await file.length() != expectedSizeBytes) {
         throw UpdateDownloadException(tr('Download failed. Please try again.'));
+      }
+      if (expectedSha256 != null) {
+        final digest = await sha256.bind(file.openRead()).first;
+        if (digest.toString() != expectedSha256) {
+          throw UpdateDownloadException(tr('Download failed. Please try again.'));
+        }
       }
       return file;
     } catch (_) {
@@ -517,6 +545,8 @@ class AppUpdateService {
   /// so there's nothing to silently download-and-install the way Android
   /// does. Opening the asset's direct URL in the system browser and
   /// letting the user unzip/run it themselves is the entire mechanism.
-  Future<bool> openInBrowser(String url) =>
-      launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+  Future<bool> openInBrowser(String url) async {
+    if (!maherUpdatesEnabled || !isMaherReleaseAsset(url)) return false;
+    return launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+  }
 }

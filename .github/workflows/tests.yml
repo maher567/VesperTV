@@ -44,6 +44,9 @@ jobs:
       - name: Credential-bearing relay transport regressions
         if: github.head_ref == 'chore/relay-transport-hardening' || github.ref_name == 'chore/relay-transport-hardening'
         run: flutter test test/maher_relay_transport_test.dart test/maher_relay_boundary_test.dart test/vesper_ai_misc_test.dart test/cloud_transfer_test.dart test/cloud_transfer_log_test.dart test/cloud_sync_test.dart
+      - name: Verified update and packaging candidate regressions
+        if: github.head_ref == 'chore/verified-preview' || github.ref_name == 'chore/verified-preview'
+        run: flutter test test/maher_update_transport_test.dart test/app_update_storage_test.dart test/app_update_channel_test.dart test/maher_release_policy_test.dart test/maher_relay_transport_test.dart test/vesper_ai_misc_test.dart test/maher_brand_identity_test.dart
       - run: flutter test
 
   native:

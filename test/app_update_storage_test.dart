@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:crypto/crypto.dart' show sha256;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -125,6 +127,24 @@ void main() {
       expect(await result.readAsBytes(), [1, 2, 3, 4]);
       expect(progress, [.5, 1]);
     }
+  });
+
+  test('same-size corrupt APK is removed when its SHA-256 differs', () async {
+    final digest = sha256.convert([1, 2, 3, 4]).toString();
+    final corrupt = _AndroidUpdater(client([[1, 2, 3, 5]]), cache);
+    await expectLater(
+      corrupt.downloadUpdate(url, expectedSizeBytes: 4, expectedSha256: digest),
+      throwsA(isA<UpdateDownloadException>()));
+    expect(await apk.exists(), false);
+    final valid = _AndroidUpdater(client([[1, 2], [3, 4]]), cache);
+    expect(await (await valid.downloadUpdate(url, expectedSizeBytes: 4,
+      expectedSha256: digest)).readAsBytes(), [1, 2, 3, 4]);
+  });
+
+  test('disabled updater rejects production downloads before native or HTTP I/O', () async {
+    await expectLater(AppUpdateService().downloadUpdate(url, expectedSizeBytes: 4),
+      throwsA(isA<UpdateDownloadException>()));
+    expect(calls, isEmpty);
   });
 
   for (final size in [0, -1]) {

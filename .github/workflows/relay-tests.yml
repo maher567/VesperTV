@@ -2,7 +2,7 @@ name: Independent relay tests
 
 on:
   push:
-    branches: [chore/backend-readiness, chore/maher-integration]
+    branches: [chore/backend-readiness, chore/maher-integration, chore/verified-preview]
   pull_request:
     paths:
       - 'tools/pair_relay/**'

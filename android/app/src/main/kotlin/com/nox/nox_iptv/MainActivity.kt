@@ -602,7 +602,8 @@ class MainActivity : FlutterActivity() {
                     val context = applicationContext
                     Thread {
                         try {
-                            SessionInstall.install(context, File(filePath))
+                            val verified = MaherApkPolicy.requireUpdate(context, File(filePath))
+                            SessionInstall.install(context, verified)
                             runOnUiThread { result.success(null) }
                         } catch (e: Exception) {
                             runOnUiThread { result.error("INSTALL_FAILED", e.message, null) }
@@ -615,21 +616,31 @@ class MainActivity : FlutterActivity() {
                         result.error("NO_PATH", "filePath argument missing", null)
                         return@setMethodCallHandler
                     }
-                    try {
-                        val file = File(filePath)
-                        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
-                        val intent = Intent(Intent.ACTION_VIEW).apply {
-                            setDataAndType(uri, "application/vnd.android.package-archive")
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    // Parse and verify the archive off the UI thread, then
+                    // hand only a verified self-update to the OS installer.
+                    Thread {
+                        try {
+                            val file = MaherApkPolicy.requireUpdate(applicationContext, File(filePath))
+                            runOnUiThread {
+                                try {
+                                    val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+                                    val intent = Intent(Intent.ACTION_VIEW).apply {
+                                        setDataAndType(uri, "application/vnd.android.package-archive")
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    UpdateAttempts(this).record(
+                                        file, intent.resolveActivity(packageManager)?.packageName)
+                                    startActivity(intent)
+                                    result.success(null)
+                                } catch (e: Exception) {
+                                    result.error("INSTALL_FAILED", e.message, null)
+                                }
+                            }
+                        } catch (e: Exception) {
+                            runOnUiThread { result.error("INSTALL_FAILED", e.message, null) }
                         }
-                        UpdateAttempts(this).record(
-                            file, intent.resolveActivity(packageManager)?.packageName)
-                        startActivity(intent)
-                        result.success(null)
-                    } catch (e: Exception) {
-                        result.error("INSTALL_FAILED", e.message, null)
-                    }
+                    }.start()
                 }
                 else -> result.notImplemented()
             }

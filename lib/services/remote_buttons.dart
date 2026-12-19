@@ -5,11 +5,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:http/http.dart' as http;
 
 import '../utils/constants.dart';
-import '../utils/maher_release_policy.dart';
-import 'app_update_service.dart';
 import 'external_player.dart';
 import 'storage_service.dart';
 
@@ -694,34 +691,9 @@ class RemoteKeys {
   /// Downloads an add-on APK from [url] and hands it to Android's installer
   /// (also the Sports helper's, `SportsHelper.install`).
   static Future<AddonInstall> installAddonFrom(String url) async {
-    // Never request upstream APKs or install an unapproved add-on.
-    if (!maherUpdatesEnabled || !isMaherReleaseAsset(url)) {
-      return AddonInstall.failed;
-    }
-    final updates = AppUpdateService();
-    if (!await updates.canRequestInstalls()) {
-      await updates.requestInstallPermission();
-      return AddonInstall.needsPermission;
-    }
-    try {
-      final head =
-          await http.head(Uri.parse(url)).timeout(const Duration(seconds: 15));
-      final size = int.tryParse(head.headers['content-length'] ?? '') ?? 0;
-      if (head.statusCode != 200 || size <= 0) return AddonInstall.failed;
-      final file = await updates.downloadUpdate(url, expectedSizeBytes: size);
-      try {
-        await updates.installApkSession(file.path);
-      } catch (e) {
-        // A box whose installer refuses sessions: the old hand-off (the
-        // add-on may then need Allow restricted settings).
-        debugPrint(
-            'RemoteKeys: session install refused ($e), handing the file over');
-        await updates.installApk(file.path);
-      }
-      return AddonInstall.started;
-    } catch (_) {
-      return AddonInstall.failed;
-    }
+    // Companion APKs require a separately verified package/signing policy.
+    // Keep unavailable until independent companion distribution is ready.
+    return AddonInstall.failed;
   }
 
   static Future<bool> openSettings() async =>
