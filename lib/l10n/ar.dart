@@ -429,4 +429,7 @@ const Map<String, String> kAr = {
   "That did not work.": "لم تنجح العملية.",
   "No subtitles in this file.": "لا توجد ترجمات في هذا الملف.",
   "This stream has no audio tracks to choose from.": "لا توجد مسارات صوتية بديلة في هذا البث.",
+  "Independent updates are not enabled in this build.": "التحديثات المستقلة غير مفعّلة في هذه النسخة.",
+  "Update asset is not from the independent release repository.": "ملف التحديث ليس من مستودع الإصدارات المستقل.",
+  "Remote pairing is not configured. Use the same Wi-Fi.": "الاقتران عن بُعد غير مهيأ. استخدم شبكة Wi-Fi نفسها.",
 };

@@ -69,7 +69,8 @@ class _PhonePairPanelState extends State<PhonePairPanel> {
       _starting = false;
       // No LAN address (unusual) — only the relay can work (not for a
       // Wi-Fi-only kind: the relay's page has no such form).
-      if (session.lanUrl == null && !widget.kind.isWifiOnly) _relay = true;
+      _relay = independentPairRelayAvailable &&
+          session.lanUrl == null && !widget.kind.isWifiOnly;
     });
     if (_relay) session.startRelayPolling();
   }
@@ -81,7 +82,7 @@ class _PhonePairPanelState extends State<PhonePairPanel> {
       unawaited(_start());
       return;
     }
-    if (session.lanUrl == null) return;
+    if (!independentPairRelayAvailable || session.lanUrl == null) return;
     setState(() => _relay = !_relay);
     if (_relay) {
       session.startRelayPolling();
@@ -107,7 +108,13 @@ class _PhonePairPanelState extends State<PhonePairPanel> {
     final muted = theme.textTheme.bodySmall?.copyWith(color: Colors.white60);
 
     Widget code;
-    if (_starting || url == null) {
+    if (!_starting && url == null && !independentPairRelayAvailable) {
+      code = SizedBox(
+        width: 220,
+        height: 220,
+        child: Center(child: Text(tr('Remote pairing is not configured. Use the same Wi-Fi.'))),
+      );
+    } else if (_starting || url == null) {
       code = const SizedBox(
           width: 220,
           height: 220,
@@ -149,7 +156,7 @@ class _PhonePairPanelState extends State<PhonePairPanel> {
     final isFolder = widget.kind == PairingKind.networkFolder;
     final isPhoto = widget.kind == PairingKind.photo ||
         widget.kind == PairingKind.wallpaper;
-    final wifiOnly = widget.kind.isWifiOnly;
+    final wifiOnly = widget.kind.isWifiOnly || !independentPairRelayAvailable;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

@@ -12,6 +12,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../l10n/l10n.dart';
 import '../utils/desktop_platform.dart';
 import '../utils/alpha_build.dart';
+import '../utils/maher_release_policy.dart';
 
 /// Which releases Check for Updates offers (Settings > Check for Updates >
 /// Update channel, this device only). Since 2026-11-21 (owner, AMD's
@@ -113,7 +114,13 @@ class AppUpdateService {
   /// Public, unauthenticated GitHub API — fine for a public repo at this
   /// call volume (a user tapping "Check for Updates" occasionally), no
   /// token needed and none should be embedded in a distributed APK anyway.
-  static const _repoApi = 'https://api.github.com/repos/NoXqc/VesperTV';
+  static const _repoApi = 'https://api.github.com/repos/$maherReleaseRepository';
+
+  void _requireReleaseFeed() {
+    if (!maherUpdatesEnabled && _apiClient == null) {
+      throw UpdateDownloadException(tr('Independent updates are not enabled in this build.'));
+    }
+  }
   static const _apiUrl = '$_repoApi/releases/latest';
 
   /// Newest first by creation. An older release object renamed in place
@@ -132,6 +139,7 @@ class AppUpdateService {
   /// [checkForUpdate] (rate limit, HTTP errors).
   Future<List<ReleaseNote>> releaseHistory(
       {UpdateChannel channel = UpdateChannel.stable}) async {
+    _requireReleaseFeed();
     final list = await _getJson(_historyUrl);
     return releaseNotesFrom(
         list is List ? list.whereType<Map<String, dynamic>>().toList() : [],
@@ -181,6 +189,7 @@ class AppUpdateService {
     // from a tarball install yet. macOS takes the DMG every Sunday release
     // carries since 1.0.73 (opened in the browser, like Windows' zip).
     if (_os == 'linux') return null;
+    _requireReleaseFeed();
     final latest = await _getJson(_apiUrl);
     final candidates = <Map<String, dynamic>>[
       if (latest is Map<String, dynamic>) latest,
@@ -198,10 +207,14 @@ class AppUpdateService {
     if (!shouldOffer(remote, installed, channel)) return null;
     final asset = pickAsset(
         (release['assets'] as List).cast<Map<String, dynamic>>(), _os);
+    final assetUrl = asset['browser_download_url'] as String;
+    if (_apiClient == null && !isMaherReleaseAsset(assetUrl)) {
+      throw UpdateDownloadException(tr('Update asset is not from the independent release repository.'));
+    }
     return UpdateInfo(
       version: remote,
       releaseNotes: (release['body'] as String?)?.trim() ?? '',
-      downloadUrl: asset['browser_download_url'] as String,
+      downloadUrl: assetUrl,
       apkSizeBytes: (asset['size'] as int?) ?? 0,
       testBuild: release['prerelease'] == true,
     );
