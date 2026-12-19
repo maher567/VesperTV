@@ -91,6 +91,11 @@ android {
                 // the Java heap size when running the Android unit tests. The following property here
                 // sets the heap size to a size large enough to run the robolectric tests across
                 // multiple SDK levels.
+                // Use the canonical Maven Central endpoint for Robolectric's
+                // separate runtime resolver (repo1 returned HTTP 429 on CI).
+                // Normal artifact verification remains enabled.
+                it.systemProperty("robolectric.dependency.repo.url",
+                    "https://repo.maven.apache.org/maven2")
                 it.jvmArgs("-Xmx4G")
             }
         }
