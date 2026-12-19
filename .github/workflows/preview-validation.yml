@@ -110,10 +110,6 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
-      - uses: actions/cache@v4
-        with:
-          path: ~/.m2/repository/org/robolectric/android-all-instrumented
-          key: robolectric-${{ runner.os }}-${{ hashFiles('third_party/video_player_android/android/build.gradle.kts') }}
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -126,6 +122,12 @@ jobs:
           git diff --exit-code -- assets/icon assets/remote/icon.png web windows/runner/resources/app_icon.ico android/app/src/main/res
       - run: flutter pub get
       - run: flutter build apk --config-only
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/maher-robolectric/4.16
+          key: maher-robolectric-4.16-${{ runner.os }}-${{ hashFiles('tools/maher_build/prefetch-robolectric.sh') }}
+      - name: Fetch and verify Robolectric SDK jars
+        run: bash tools/maher_build/prefetch-robolectric.sh
       - name: Native player tests
         working-directory: android
         run: ./gradlew :video_player_android:testDebugUnitTest

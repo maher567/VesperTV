@@ -68,6 +68,12 @@ jobs:
       - run: flutter pub get
       # android/gradlew is git-ignored: let Flutter generate the wrapper.
       - run: flutter build apk --config-only
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/maher-robolectric/4.16
+          key: maher-robolectric-4.16-${{ runner.os }}-${{ hashFiles('tools/maher_build/prefetch-robolectric.sh') }}
+      - name: Fetch and verify Robolectric SDK jars
+        run: bash tools/maher_build/prefetch-robolectric.sh
       - name: Native player tests
         working-directory: android
         run: ./gradlew :video_player_android:testDebugUnitTest
