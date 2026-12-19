@@ -18,7 +18,7 @@
 constexpr UINT kVesperShowMessage = WM_APP + 42;
 
 // Held while the tray icon shows: a second launch finds it and hands over.
-constexpr const wchar_t kVesperTrayMutex[] = L"Local\\VesperTV-tray";
+constexpr const wchar_t kVesperTrayMutex[] = L"Local\\MaherStreamPro-tray";
 
 // V-Musik settings > V-Musik server > Keep running when VesperTV is closed
 // (Windows): the notification-area icon and its menu, Start with Windows
@@ -56,8 +56,8 @@ class DesktopTray {
   bool screen_on_ = false;
   HANDLE mutex_ = nullptr;
   UINT taskbar_created_ = 0;
-  std::wstring tip_ = L"VesperTV";
-  std::wstring open_ = L"Open VesperTV";
+  std::wstring tip_ = L"Maher Stream Pro";
+  std::wstring open_ = L"Open Maher Stream Pro";
   std::wstring quit_ = L"Quit";
   std::wstring status_;
 };

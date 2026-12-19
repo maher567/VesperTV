@@ -3,6 +3,7 @@
 /// Initial Arabic preview. Untranslated keys fall back to English.
 /// Preserve every placeholder; count labels avoid unsupported Arabic plurals.
 const Map<String, String> kAr = {
+  "Open Maher Stream Pro": "فتح Maher Stream Pro",
   "Home": "الرئيسية",
   "Live TV": "البث المباشر",
   "Movies": "الأفلام",

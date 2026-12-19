@@ -9,5 +9,6 @@
 /// app); new alpha builds come through the alpha group.
 const bool kAlphaBuild = bool.fromEnvironment('VESPER_ALPHA');
 
-/// The name the app shows for itself: "VesperTV Alpha" in the alpha build.
-const String kAppDisplayName = kAlphaBuild ? 'VesperTV Alpha' : 'VesperTV';
+/// Independent fork display name. Alpha retains a visible preview label.
+const String kAppDisplayName =
+    kAlphaBuild ? 'Maher Stream Pro Alpha' : 'Maher Stream Pro';

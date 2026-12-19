@@ -49,9 +49,9 @@ android {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = if (vesperAlpha) "com.nox.nox_iptv.alpha" else "com.nox.nox_iptv"
         manifestPlaceholders += mapOf(
-            "appLabel" to (if (vesperAlpha) "VesperTV Alpha" else "VesperTV"),
-            "appIcon" to (if (vesperAlpha) "@mipmap/vespertv_alpha_launcher" else "@mipmap/vespertv_launcher"),
-            "appBanner" to (if (vesperAlpha) "@drawable/vespertv_alpha_banner" else "@drawable/vespertv_banner"),
+            "appLabel" to (if (vesperAlpha) "Maher Stream Pro Alpha" else "Maher Stream Pro"),
+            "appIcon" to "@drawable/maher_launcher",
+            "appBanner" to "@drawable/maher_banner",
             // Launcher cards and the sync page open the app through this scheme: the alpha's own, or a
             // stable app's cards would ask which app opens them.
             "linkScheme" to (if (vesperAlpha) "vespertv-alpha" else "vespertv"),
@@ -61,7 +61,7 @@ android {
         // The TV launcher's search (res/xml/searchable.xml, LauncherSearchProvider.kt): an XML
         // resource can't read manifest placeholders, so the provider's authority comes from here.
         resValue("string", "vesper_search_authority", "$applicationId.search")
-        resValue("string", "vesper_search_label", if (vesperAlpha) "VesperTV Alpha" else "VesperTV")
+        resValue("string", "vesper_search_label", if (vesperAlpha) "Maher Stream Pro Alpha" else "Maher Stream Pro")
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

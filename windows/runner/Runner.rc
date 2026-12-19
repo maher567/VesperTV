@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "com.nox" "\0"
-            VALUE "FileDescription", "VesperTV" "\0"
+            VALUE "CompanyName", "Maher Stream Pro" "\0"
+            VALUE "FileDescription", "Maher Stream Pro" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "VesperTV" "\0"
+            VALUE "InternalName", "MaherStreamPro" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 com.nox. All rights reserved." "\0"
-            VALUE "OriginalFilename", "VesperTV.exe" "\0"
-            VALUE "ProductName", "nox_iptv" "\0"
+            VALUE "OriginalFilename", "MaherStreamPro.exe" "\0"
+            VALUE "ProductName", "Maher Stream Pro" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END
