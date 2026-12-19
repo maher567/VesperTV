@@ -3,7 +3,7 @@
 Status: Arabic preview, not a release. Baseline: b677154c0ce7c4d4f23dac00062db1ad9fcfdbbd.
 
 ## Implemented
-- Arabic locale and 112 existing UI keys; missing keys use English.
+- Arabic locale and 339 existing UI keys; missing keys use English.
 - Sports status vocabulary and ordinal formatting.
 - Arabic preview option in Settings and tests for interpolation, fallback, locale, and framework RTL.
 
@@ -16,3 +16,8 @@ Status: Arabic preview, not a release. Baseline: b677154c0ce7c4d4f23dac00062db1a
 - Use authorized streams and content; open-source player license does not grant media rights.
 
 References: ../../TRADEMARKS.md, ../../LICENSE, ../../pubspec.yaml, ../../.github/workflows/tests.yml.
+
+## Second localization pass
+- Expanded translations from actual Home, Settings, player and sports screen call sites.
+- English fallback remains intentional; full RTL layout validation and plural forms still pending.
+- See [service isolation audit](service-isolation.md) for verified upstream endpoints.

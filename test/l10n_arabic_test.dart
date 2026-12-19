@@ -15,6 +15,10 @@ void main() {
     expect(tr('Settings'), 'الإعدادات');
     expect(tr('Season {season}', {'season': 2}), 'الموسم 2');
     expect(tr('Untranslated preview key'), 'Untranslated preview key');
+    expect(tr('Playlists & sources'), 'قوائم التشغيل والمصادر');
+    expect(tr('Source changed to {stream}.', {'stream': 'HD'}),
+        'تم تغيير المصدر إلى HD.');
+    expect(tr('{n} games', {'n': 3}), 'عدد المباريات: 3');
     expect(trSports('Final'), 'انتهت');
     expect(trSports('2OT'), '2 وقت إضافي');
   });
