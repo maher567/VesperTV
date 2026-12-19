@@ -45,6 +45,13 @@ void main() {
     }
   });
 
+  test('trailing punctuation does not alter exact Arabic commands', () {
+    expect(parseVesperCommand('مساعدة؟')!.tool, 'help');
+    expect(parseVesperCommand('افتح الأفلام!')!.args['section'], 'movies');
+    expect(parseVesperCommand('شغل فيلم Spider-Man')!.args['name'],
+        'Spider-Man');
+  });
+
   test('existing English local parser behavior is preserved', () {
     final cmd = parseVesperCommand('pause')!;
     expect(cmd.args['action'], 'pause');

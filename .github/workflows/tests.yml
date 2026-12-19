@@ -1,4 +1,4 @@
-# Tests on every pull request and on main: the Flutter suite and the
+# Tests on pull requests and main/development pushes: Flutter and the
 # vendored Android player's native tests. Nothing is built or published.
 #
 # `flutter analyze --no-fatal-infos`: the project keeps a baseline of info
@@ -8,11 +8,10 @@ name: Tests
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, feature/arabic-foundation]
   workflow_dispatch:
 
-# Read-only: it also runs automatic fix branches (issue-helper.yml), whose
-# code nobody has reviewed yet.
+# Read-only CI; do not publish or access release credentials.
 permissions:
   contents: read
 
