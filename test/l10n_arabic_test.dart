@@ -25,7 +25,7 @@ void main() {
 
   test('preview workflows have Arabic labels, not English fallback', () async {
     await L10n.apply('ar');
-    expect(kAr.length, greaterThanOrEqualTo(1017));
+    expect(kAr.length, greaterThanOrEqualTo(1766));
     for (final key in [
       'Check for Updates', 'Download & Install', 'Download complete.',
       'Install', 'Playlist name', 'Playlist added.', 'Backup & restore',
@@ -38,6 +38,19 @@ void main() {
     }
     expect(tr('Current version: {currentVersion}', {'currentVersion': '1.0'}),
         'الإصدار الحالي: 1.0');
+  });
+
+  test('English plural suffix does not leak into Arabic number labels', () async {
+    await L10n.apply('ar');
+    expect(tr('On {matches} channel{s}', {'matches': 3, 's': 's'}),
+        'عدد القنوات: 3');
+    expect(tr('Paired {paired} channel{s} automatically.',
+        {'paired': 2, 's': 's'}), 'عدد القنوات المقترنة تلقائيًا: 2.');
+    expect(tr('Your catalog was last fully synced {days} day{s} ago.',
+        {'days': 5, 's': 's'}), 'عدد الأيام منذ آخر مزامنة كاملة للفهرس: 5.');
+    await L10n.apply('en');
+    expect(tr('On {matches} channel{s}', {'matches': 3, 's': 's'}),
+        'On 3 channels');
   });
 
   test('Arabic entries preserve interpolation placeholders', () {

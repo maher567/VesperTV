@@ -98,7 +98,14 @@ String tr(String en, [Map<String, Object?> args = const {}]) {
   var s = _dictionaries[L10n.code]?[en] ??
       (kAppStoreBinary ? null : _streamDictionaries[L10n.code]?[en]) ??
       en;
-  args.forEach((k, v) => s = s.replaceAll('{$k}', '$v'));
+  args.forEach((k, v) {
+    // Older English keys use {s} for an ASCII plural suffix. Arabic
+    // number-labelled translations keep the placeholder but not that suffix.
+    final arabicPluralSuffix = L10n.code == 'ar' && kAr.containsKey(en) &&
+        k == 's' && (v == '' || v == 's') &&
+        RegExp(r'[A-Za-z]\{s\}').hasMatch(en);
+    s = s.replaceAll('{$k}', arabicPluralSuffix ? '' : '$v');
+  });
   return s;
 }
 

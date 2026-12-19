@@ -114,6 +114,8 @@ class AppUpdateService {
   final Future<Directory> Function() _cacheDirectory;
   bool get downloadInBrowser => isDesktop;
   static const _channel = MethodChannel('com.nox.nox_iptv/app_update');
+  // All updater screens share the single private cache destination.
+  static bool _downloadInProgress = false;
 
   /// Public, unauthenticated GitHub API — fine for a public repo at this
   /// call volume (a user tapping "Check for Updates" occasionally), no
@@ -412,6 +414,22 @@ class AppUpdateService {
       {required int expectedSizeBytes,
       String? expectedSha256,
       void Function(double fraction)? onProgress}) async {
+    if (_downloadInProgress) {
+      throw UpdateDownloadException(tr('An update download is already in progress.'));
+    }
+    _downloadInProgress = true;
+    try {
+      return await _downloadVerified(downloadUrl,
+          expectedSizeBytes: expectedSizeBytes,
+          expectedSha256: expectedSha256, onProgress: onProgress);
+    } finally {
+      _downloadInProgress = false;
+    }
+  }
+
+  Future<File> _downloadVerified(String downloadUrl,
+      {required int expectedSizeBytes, String? expectedSha256,
+      void Function(double fraction)? onProgress}) async {
     final validDigest = expectedSha256 != null &&
         RegExp(r'^[0-9a-f]{64}$').hasMatch(expectedSha256);
     if (_downloadClient == null &&
@@ -438,6 +456,14 @@ class AppUpdateService {
     File? file;
     IOSink? sink;
     try {
+      final dir = await _cacheDirectory();
+      final ready = File(p.join(dir.path, 'noxplayer_update.apk'));
+      // The FileProvider/native installer accepts only the completed filename.
+      // Remove stale completed bytes before any network request; an interrupted
+      // or rejected download never leaves an installable-looking partial file.
+      if (await ready.exists()) await ready.delete();
+      file = File(p.join(dir.path, 'noxplayer_update.apk.part'));
+      if (await file.exists()) await file.delete();
       final response = _downloadClient == null
           ? await sendMaherReleaseAsset(client, downloadUrl)
           : await client.send(http.Request('GET', Uri.parse(downloadUrl))
@@ -446,10 +472,9 @@ class AppUpdateService {
         throw UpdateDownloadException(tr('Download failed. Please try again.'));
       }
       var received = 0;
-      final dir = await _cacheDirectory();
-      file = File(p.join(dir.path, 'noxplayer_update.apk'));
       sink = file.openWrite();
-      await sink.addStream(response.stream.map((chunk) {
+      await sink.addStream(response.stream
+          .timeout(const Duration(seconds: 90)).map((chunk) {
         received += chunk.length;
         if (received > expectedSizeBytes) {
           throw UpdateDownloadException(
@@ -469,7 +494,8 @@ class AppUpdateService {
           throw UpdateDownloadException(tr('Download failed. Please try again.'));
         }
       }
-      return file;
+      // Same-directory rename publishes only fully verified bytes.
+      return await file.rename(ready.path);
     } catch (_) {
       // Close first so Windows test hosts can also remove an incomplete file.
       try {

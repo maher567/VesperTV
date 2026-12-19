@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart' show sha256;
@@ -230,11 +231,35 @@ void main() {
     expect(await apk.exists(), false);
   });
 
+  test('partial download is hidden and competing requests are rejected', () async {
+    final started = Completer<void>();
+    final bytes = StreamController<List<int>>();
+    final partial = File('${apk.path}.part');
+    await apk.writeAsBytes([9, 9, 9, 9]);
+    final first = _Client(() => http.StreamedResponse(bytes.stream, 200));
+    final second = client([[9, 9, 9, 9]]);
+    final pending = _AndroidUpdater(first, cache).downloadUpdate(url,
+        expectedSizeBytes: 4, onProgress: (_) {
+      if (!started.isCompleted) started.complete();
+    });
+    bytes.add([1, 2]);
+    await started.future;
+    expect(await apk.exists(), false);
+    await expectLater(_AndroidUpdater(second, cache).downloadUpdate(url,
+        expectedSizeBytes: 4), throwsA(isA<UpdateDownloadException>()));
+    expect(second.requests, 0);
+    bytes.add([3, 4]);
+    await bytes.close();
+    expect(await (await pending).readAsBytes(), [1, 2, 3, 4]);
+    expect(await partial.exists(), false);
+  });
+
   test('non-success HTTP status cannot create a ready-to-install APK',
       () async {
     final httpClient = client([
       [1, 2, 3, 4]
     ], status: 503);
+    await apk.writeAsBytes([9, 9, 9, 9]);
     await expectLater(
         _AndroidUpdater(httpClient, cache)
             .downloadUpdate(url, expectedSizeBytes: 4),
@@ -277,7 +302,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  for (final language in ['en', 'fr', 'es', 'it', 'el']) {
+  for (final language in ['en', 'fr', 'es', 'it', 'el', 'ar']) {
     testWidgets(
         'shortfall is shown in plain words and offers no Install in $language',
         (tester) async {

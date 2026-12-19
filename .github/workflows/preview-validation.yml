@@ -2,7 +2,7 @@ name: Preview build validation
 
 on:
   push:
-    branches: [chore/preview-build-validation, chore/independent-identity, chore/android-identity, chore/maher-integration, chore/verified-preview, chore/acceptance-hardening]
+    branches: [chore/preview-build-validation, chore/independent-identity, chore/android-identity, chore/maher-integration, chore/verified-preview, chore/acceptance-hardening, chore/arabic-acceptance]
   workflow_dispatch:
 
 permissions:
@@ -31,13 +31,13 @@ jobs:
           node tools/maher_brand/generate.mjs
           git diff --exit-code -- assets/icon assets/remote/icon.png web windows/runner/resources/app_icon.ico android/app/src/main/res
       - name: Build and verify portable preview from clean source
-        if: github.ref_name == 'chore/verified-preview' || github.ref_name == 'chore/acceptance-hardening'
+        if: github.ref_name == 'chore/verified-preview' || (github.ref_name == 'chore/acceptance-hardening' || github.ref_name == 'chore/arabic-acceptance')
         shell: pwsh
         run: ./tools/maher_build/package-windows.ps1
       - run: flutter pub get
-        if: github.ref_name != 'chore/verified-preview' && github.ref_name != 'chore/acceptance-hardening'
+        if: github.ref_name != 'chore/verified-preview' && github.ref_name != 'chore/acceptance-hardening' && github.ref_name != 'chore/arabic-acceptance'
       - run: flutter build windows --release
-        if: github.ref_name != 'chore/verified-preview' && github.ref_name != 'chore/acceptance-hardening'
+        if: github.ref_name != 'chore/verified-preview' && github.ref_name != 'chore/acceptance-hardening' && github.ref_name != 'chore/arabic-acceptance'
       - name: Verify Windows bundle
         shell: pwsh
         run: |
@@ -47,7 +47,7 @@ jobs:
           }
           Get-FileHash (Join-Path $bundle 'MaherStreamPro.exe') -Algorithm SHA256
       - name: Independently verify ZIP and revision
-        if: github.ref_name == 'chore/acceptance-hardening'
+        if: (github.ref_name == 'chore/acceptance-hardening' || github.ref_name == 'chore/arabic-acceptance')
         shell: pwsh
         run: |
           $zip = @(Get-ChildItem build/maher-preview -Filter '*.zip')
@@ -89,12 +89,12 @@ jobs:
         run: |
           test -s build/app/outputs/flutter-apk/app-debug.apk
           sha256sum build/app/outputs/flutter-apk/app-debug.apk
-          if [ "$GITHUB_REF_NAME" = 'chore/android-identity' ] || [ "$GITHUB_REF_NAME" = 'chore/maher-integration' ] || [ "$GITHUB_REF_NAME" = 'chore/verified-preview' ] || [ "$GITHUB_REF_NAME" = 'chore/acceptance-hardening' ]; then
+          if [ "$GITHUB_REF_NAME" = 'chore/android-identity' ] || [ "$GITHUB_REF_NAME" = 'chore/maher-integration' ] || [ "$GITHUB_REF_NAME" = 'chore/verified-preview' ] || [ "$GITHUB_REF_NAME" = 'chore/acceptance-hardening' ] || [ "$GITHUB_REF_NAME" = 'chore/arabic-acceptance' ]; then
             aapt=$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)
             test -n "$aapt"
             "$aapt" dump badging build/app/outputs/flutter-apk/app-debug.apk > /tmp/maher-apk.txt
             grep -F "package: name='io.github.maher567.streampro.debug'" /tmp/maher-apk.txt
-            if [ "$GITHUB_REF_NAME" = 'chore/maher-integration' ] || [ "$GITHUB_REF_NAME" = 'chore/verified-preview' ] || [ "$GITHUB_REF_NAME" = 'chore/acceptance-hardening' ]; then
+            if [ "$GITHUB_REF_NAME" = 'chore/maher-integration' ] || [ "$GITHUB_REF_NAME" = 'chore/verified-preview' ] || [ "$GITHUB_REF_NAME" = 'chore/acceptance-hardening' ] || [ "$GITHUB_REF_NAME" = 'chore/arabic-acceptance' ]; then
               "$aapt" dump xmltree build/app/outputs/flutter-apk/app-debug.apk AndroidManifest.xml > /tmp/maher-manifest.txt
               grep -F 'maherstream-debug' /tmp/maher-manifest.txt
               grep -F 'io.github.maher567.streampro.debug.permission.REMOTE_KEYS' /tmp/maher-manifest.txt
@@ -105,7 +105,7 @@ jobs:
             fi
           fi
       - name: Native APK identity security unit tests
-        if: github.ref_name == 'chore/acceptance-hardening'
+        if: (github.ref_name == 'chore/acceptance-hardening' || github.ref_name == 'chore/arabic-acceptance')
         working-directory: android
         run: ./gradlew :app:testDebugUnitTest --tests com.nox.nox_iptv.MaherApkPolicyTest -PwireguardAbis=arm64-v8a
       # Debug signed, not distributed. No release keys or publishing.
