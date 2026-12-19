@@ -46,7 +46,9 @@ class AppPreferences extends ChangeNotifier {
 
   /// The time in a small pill in the full-screen player (PlayerClockPill).
   late bool playerClock;
-  late CyberpunkPalette palette;
+  // Safe before init(): widgets may render while preferences are loading.
+  // init() and viewer switches still replace this with the stored palette.
+  CyberpunkPalette palette = AppConstants.cyberpunkPalettes.first;
   late String layoutMode; // 'auto', 'tv'
   late String guideViewMode; // 'live', 'timeline'
 

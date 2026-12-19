@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nox_iptv/services/app_preferences.dart';
+import 'package:nox_iptv/services/storage_service.dart';
 import 'package:nox_iptv/utils/constants.dart';
 import 'package:nox_iptv/utils/tv_theme.dart';
 
@@ -10,6 +12,13 @@ double contrast(Color a, Color b) {
 }
 
 void main() {
+  test('preferences expose a safe default palette before init', () {
+    final prefs = AppPreferences(StorageService());
+    addTearDown(prefs.dispose);
+    expect(prefs.palette, same(AppConstants.cyberpunkPalettes.first));
+    expect(prefs.palette.isCinema, isFalse);
+  });
+
   test('cinema presets have unique IDs and preserve the original default', () {
     final palettes = AppConstants.cyberpunkPalettes;
     expect(palettes.map((p) => p.id).toSet().length, palettes.length);

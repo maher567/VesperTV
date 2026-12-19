@@ -32,6 +32,12 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
+      - name: Focused UI and calendar regressions
+        run: flutter test test/team_cards_test.dart test/event_not_started_test.dart test/maher_cinema_theme_test.dart
+      - name: Calendar regression in New York
+        env:
+          TZ: America/New_York
+        run: flutter test test/event_not_started_test.dart
       - run: flutter test
 
   native:
