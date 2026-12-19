@@ -1,0 +1,7 @@
+# Verified preview and updater boundary
+
+Build 50547215820 proved that the integrated Windows EXE and Android APK compiled, but the ZIP packager stopped because tracked files were changed after Flutter ran. The previous failure log did not identify which files changed. The new packager starts clean, runs locked dependency resolution and the build itself, permits only the explicitly enumerated Flutter generated registrants to change, records their SHA-256 hashes, rejects all other source changes and verifies the hashes of every entry in the finished ZIP before moving it into its final name. No file is restored or discarded. No upload or publication.
+
+Updater: the production Android path requires a fork-owned HTTPS release URL and the GitHub asset's SHA-256 digest, does not offer older version tags, follows at most four explicitly validated redirects, and checks file size and digest. The native installer checks the private-cache file, installed package ID, strictly newer Android version code and exact current signing-certificate set before handing the update to Android. Native key rotation and independent companion packages remain unsupported. Companion download remains disabled. The updater is still opt-in only; do not enable it for unsigned or debug builds.
+
+These changes require fresh CI and on-device tests. A GitHub digest is integrity metadata, not an independent publisher signature; the native signature comparison is an additional gate, not a substitute for secure signing-key custody. No actual release or update feed was enabled.

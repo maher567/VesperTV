@@ -2,7 +2,7 @@ name: Preview build validation
 
 on:
   push:
-    branches: [chore/preview-build-validation, chore/independent-identity, chore/android-identity, chore/maher-integration]
+    branches: [chore/preview-build-validation, chore/independent-identity, chore/android-identity, chore/maher-integration, chore/verified-preview]
   workflow_dispatch:
 
 permissions:
@@ -30,8 +30,14 @@ jobs:
         run: |
           node tools/maher_brand/generate.mjs
           git diff --exit-code -- assets/icon assets/remote/icon.png web windows/runner/resources/app_icon.ico android/app/src/main/res
+      - name: Build and verify portable preview from clean source
+        if: github.ref_name == 'chore/verified-preview'
+        shell: pwsh
+        run: ./tools/maher_build/package-windows.ps1
       - run: flutter pub get
+        if: github.ref_name != 'chore/verified-preview'
       - run: flutter build windows --release
+        if: github.ref_name != 'chore/verified-preview'
       - name: Verify Windows bundle
         shell: pwsh
         run: |
@@ -40,10 +46,6 @@ jobs:
             if (!(Test-Path (Join-Path $bundle $item))) { throw "Missing bundle component: $item" }
           }
           Get-FileHash (Join-Path $bundle 'MaherStreamPro.exe') -Algorithm SHA256
-      - name: Assemble local-only portable preview and checksum
-        if: github.ref_name == 'chore/maher-integration'
-        shell: pwsh
-        run: ./tools/maher_build/package-windows.ps1 -SkipBuild
       # No artifact upload or publication.
 
   android:
@@ -79,12 +81,12 @@ jobs:
         run: |
           test -s build/app/outputs/flutter-apk/app-debug.apk
           sha256sum build/app/outputs/flutter-apk/app-debug.apk
-          if [ "$GITHUB_REF_NAME" = 'chore/android-identity' ] || [ "$GITHUB_REF_NAME" = 'chore/maher-integration' ]; then
+          if [ "$GITHUB_REF_NAME" = 'chore/android-identity' ] || [ "$GITHUB_REF_NAME" = 'chore/maher-integration' ] || [ "$GITHUB_REF_NAME" = 'chore/verified-preview' ]; then
             aapt=$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)
             test -n "$aapt"
             "$aapt" dump badging build/app/outputs/flutter-apk/app-debug.apk > /tmp/maher-apk.txt
             grep -F "package: name='io.github.maher567.streampro.debug'" /tmp/maher-apk.txt
-            if [ "$GITHUB_REF_NAME" = 'chore/maher-integration' ]; then
+            if [ "$GITHUB_REF_NAME" = 'chore/maher-integration' ] || [ "$GITHUB_REF_NAME" = 'chore/verified-preview' ]; then
               "$aapt" dump xmltree build/app/outputs/flutter-apk/app-debug.apk AndroidManifest.xml > /tmp/maher-manifest.txt
               grep -F 'maherstream-debug' /tmp/maher-manifest.txt
               grep -F 'io.github.maher567.streampro.debug.permission.REMOTE_KEYS' /tmp/maher-manifest.txt

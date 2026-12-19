@@ -129,6 +129,7 @@ class _CheckUpdatesScreenState extends State<CheckUpdatesScreen> {
       final file = await _updateService.downloadUpdate(
         update.downloadUrl,
         expectedSizeBytes: update.apkSizeBytes,
+        expectedSha256: update.assetSha256,
         onProgress: (fraction) {
           if (mounted) setState(() => _downloadProgress = fraction);
         },

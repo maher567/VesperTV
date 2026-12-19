@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Local test package only. No upload, installer registration or release signing.
 [CmdletBinding()]
-param([switch]$SkipBuild)
+param()
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
@@ -11,20 +11,56 @@ try {
     if ($LASTEXITCODE -ne 0 -or $revision -notmatch '^[0-9a-f]{40}$') {
         throw 'Cannot identify the source revision.'
     }
-    function Assert-CleanSource {
-        $dirty = & git status --porcelain --untracked-files=no
-        if ($LASTEXITCODE -ne 0 -or $dirty) {
-            throw 'Tracked files changed; commit or restore them before packaging.'
+    function Get-TrackedChanges {
+        $names = @(& git -c core.quotepath=false diff --name-only HEAD)
+        if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect tracked source changes.' }
+        return $names
+    }
+    $initial = @(& git status --porcelain --untracked-files=normal)
+    if ($LASTEXITCODE -ne 0 -or $initial.Count -ne 0) {
+        $initial | Write-Output
+        throw 'Start with a clean checkout before building the preview.'
+    }
+    & flutter pub get --enforce-lockfile
+    if ($LASTEXITCODE -ne 0) { throw 'Locked dependency resolution failed.' }
+    & flutter build windows --release --no-pub
+    if ($LASTEXITCODE -ne 0) { throw 'Windows build failed.' }
+
+    # Flutter may regenerate these tracked registrants. Nothing else is
+    # allowed to change, including the dependency lockfile and app source.
+    $generatedOnly = @(
+        'linux/flutter/generated_plugin_registrant.cc',
+        'linux/flutter/generated_plugin_registrant.h',
+        'linux/flutter/generated_plugins.cmake',
+        'macos/Flutter/GeneratedPluginRegistrant.swift',
+        'windows/flutter/generated_plugin_registrant.cc',
+        'windows/flutter/generated_plugin_registrant.h',
+        'windows/flutter/generated_plugins.cmake'
+    )
+    $changes = @(Get-TrackedChanges)
+    $unexpected = @($changes | Where-Object { $_ -cnotin $generatedOnly })
+    if ($unexpected.Count -ne 0) {
+        $unexpected | Write-Output
+        throw 'Unexpected tracked source changes after build.'
+    }
+    $generated = @($changes | Sort-Object | ForEach-Object {
+        if (-not (Test-Path -LiteralPath $_ -PathType Leaf)) {
+            throw "Generated file was removed: $_"
         }
+        [ordered]@{
+            path = $_
+            sha256 = (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash.ToLowerInvariant()
+        }
+    })
+    $untracked = @(& git ls-files --others --exclude-standard)
+    if ($LASTEXITCODE -ne 0 -or $untracked.Count -ne 0) {
+        $untracked | Write-Output
+        throw 'Unexpected untracked files after build.'
     }
-    Assert-CleanSource
-    if (-not $SkipBuild) {
-        & flutter pub get
-        if ($LASTEXITCODE -ne 0) { throw 'flutter pub get failed.' }
-        & flutter build windows --release
-        if ($LASTEXITCODE -ne 0) { throw 'Windows build failed.' }
+    $builtRevision = (& git rev-parse HEAD).Trim()
+    if ($LASTEXITCODE -ne 0 -or $builtRevision -cne $revision) {
+        throw 'Source revision changed during build.'
     }
-    Assert-CleanSource
     $bundle = Join-Path $root 'build/windows/x64/runner/Release'
     foreach ($required in @('MaherStreamPro.exe','flutter_windows.dll','data/flutter_assets','data/app.so')) {
         if (-not (Test-Path -LiteralPath (Join-Path $bundle $required))) {
@@ -35,7 +71,9 @@ try {
     New-Item -ItemType Directory -Path $output -Force | Out-Null
     $short = $revision.Substring(0,12)
     $zip = Join-Path $output "MaherStreamPro-windows-x64-preview-$short.zip"
-    if (Test-Path -LiteralPath $zip) { throw "Preview already exists: $zip" }
+    if ((Test-Path -LiteralPath $zip) -or (Test-Path -LiteralPath "$zip.sha256")) { throw "Preview already exists: $zip" }
+    $pendingZip = "$zip.partial"
+    if (Test-Path -LiteralPath $pendingZip) { throw "Incomplete previous package: $pendingZip" }
     $stage = Join-Path $output ("stage-" + [Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $stage | Out-Null
     try {
@@ -63,21 +101,38 @@ try {
             revision = $revision
             platform = 'windows-x64'
             status = 'local-test-preview'
+            generatedSourceChanges = $generated
             files = $files
         } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $stage 'preview-manifest.json') -Encoding UTF8
         Add-Type -AssemblyName System.IO.Compression.FileSystem
-        [IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip)
-        $archive = [IO.Compression.ZipFile]::OpenRead($zip)
+        [IO.Compression.ZipFile]::CreateFromDirectory($stage, $pendingZip)
+        $archive = [IO.Compression.ZipFile]::OpenRead($pendingZip)
         try {
             foreach ($entry in @('MaherStreamPro.exe','preview-manifest.json','LICENSE','SOURCE.txt')) {
                 if ($null -eq $archive.GetEntry($entry)) { throw "ZIP missing $entry" }
             }
+            if ($archive.Entries.Count -lt $files.Count + 1) {
+                throw 'Archive entry count is incomplete.'
+            }
+            foreach ($item in $files) {
+                $entry = $archive.GetEntry($item.path)
+                if ($null -eq $entry -or $entry.Length -ne $item.bytes) {
+                    throw "Archive entry missing or truncated: $($item.path)"
+                }
+                $stream = $entry.Open()
+                try {
+                    $actual = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash.ToLowerInvariant()
+                    if ($actual -cne $item.sha256) { throw "Archive hash mismatch: $($item.path)" }
+                } finally { $stream.Dispose() }
+            }
         } finally { $archive.Dispose() }
-        $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+        $hash = (Get-FileHash -LiteralPath $pendingZip -Algorithm SHA256).Hash.ToLowerInvariant()
+        Move-Item -LiteralPath $pendingZip -Destination $zip
         "$hash  $([IO.Path]::GetFileName($zip))" | Set-Content -LiteralPath "$zip.sha256" -Encoding ASCII
         Write-Output "Local preview: $zip"
         Write-Output "SHA256: $hash"
     } finally {
+        if (Test-Path -LiteralPath $pendingZip) { Remove-Item -LiteralPath $pendingZip -Force }
         Remove-Item -LiteralPath $stage -Recurse -Force
     }
 } finally {
