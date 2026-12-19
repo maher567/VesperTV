@@ -2,7 +2,7 @@ name: Preview build validation
 
 on:
   push:
-    branches: [chore/preview-build-validation]
+    branches: [chore/preview-build-validation, chore/independent-identity]
   workflow_dispatch:
 
 permissions:
@@ -25,16 +25,21 @@ jobs:
           channel: stable
           flutter-version: 3.47.9
           cache: true
+      - name: Verify generated brand assets
+        if: github.ref_name == 'chore/independent-identity'
+        run: |
+          node tools/maher_brand/generate.mjs
+          git diff --exit-code -- assets/icon/icon_flat.png windows/runner/resources/app_icon.ico android/app/src/main/res/drawable-nodpi/maher_launcher.png android/app/src/main/res/drawable-nodpi/maher_banner.png
       - run: flutter pub get
       - run: flutter build windows --release
       - name: Verify Windows bundle
         shell: pwsh
         run: |
           $bundle = 'build/windows/x64/runner/Release'
-          foreach ($item in @('VesperTV.exe', 'flutter_windows.dll', 'data/flutter_assets', 'data/app.so')) {
+          foreach ($item in @('MaherStreamPro.exe', 'flutter_windows.dll', 'data/flutter_assets', 'data/app.so')) {
             if (!(Test-Path (Join-Path $bundle $item))) { throw "Missing bundle component: $item" }
           }
-          Get-FileHash (Join-Path $bundle 'VesperTV.exe') -Algorithm SHA256
+          Get-FileHash (Join-Path $bundle 'MaherStreamPro.exe') -Algorithm SHA256
       # Internal compile check only. No artifact upload before brand isolation.
 
   android:
@@ -58,6 +63,11 @@ jobs:
           channel: stable
           flutter-version: 3.47.9
           cache: true
+      - name: Verify generated brand assets
+        if: github.ref_name == 'chore/independent-identity'
+        run: |
+          node tools/maher_brand/generate.mjs
+          git diff --exit-code -- assets/icon/icon_flat.png windows/runner/resources/app_icon.ico android/app/src/main/res/drawable-nodpi/maher_launcher.png android/app/src/main/res/drawable-nodpi/maher_banner.png
       - run: flutter pub get
       - name: Compile ARM64 debug APK
         run: flutter build apk --debug --target-platform android-arm64 --android-project-arg=wireguardAbis=arm64-v8a
@@ -88,6 +98,11 @@ jobs:
           channel: stable
           flutter-version: 3.47.9
           cache: true
+      - name: Verify generated brand assets
+        if: github.ref_name == 'chore/independent-identity'
+        run: |
+          node tools/maher_brand/generate.mjs
+          git diff --exit-code -- assets/icon/icon_flat.png windows/runner/resources/app_icon.ico android/app/src/main/res/drawable-nodpi/maher_launcher.png android/app/src/main/res/drawable-nodpi/maher_banner.png
       - run: flutter pub get
       - run: flutter build apk --config-only
       - name: Native player tests

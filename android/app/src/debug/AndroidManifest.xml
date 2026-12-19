@@ -4,5 +4,5 @@
          overrides just the label so it's visually distinguishable from
          the real app on the launcher/home screen (see build.gradle.kts'
          matching applicationIdSuffix for why they can coexist at all). -->
-    <application android:label="DebugPlayer" tools:replace="android:label" />
+    <application android:label="Maher Stream Pro Debug" tools:replace="android:label" />
 </manifest>
