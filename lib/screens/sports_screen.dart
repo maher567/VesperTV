@@ -4,6 +4,7 @@ import '../widgets/gold_tag.dart';
 import '../widgets/hidden_channel_tag.dart';
 import '../utils/refined_finish.dart';
 import '../widgets/sports_league_rail.dart';
+import '../widgets/maher_sports_summary.dart';
 import '../widgets/sports_mode_live_panel.dart';
 import '../widgets/sports_mode_shell.dart';
 import '../widgets/sports_mode_toggle.dart';
@@ -1862,7 +1863,7 @@ class _SportsScreenState extends State<SportsScreen> with RouteAware {
           RollDownMenuItem(
             value: l.id,
             icon: SportsBackdrop.sportIcon(l),
-            label: l.name,
+            label: tr(l.name),
             subtitle: switch (counts[l.id]) {
               null => tr('No games'),
               (final n, 0) => gamesLabel(n),
@@ -4308,21 +4309,22 @@ class _SportsScreenState extends State<SportsScreen> with RouteAware {
   /// The one tools row (Sports Mode and regular Sports Trak): live count,
   /// day menu, Standings / My Teams / Networks / RedZone (zone 2).
   Widget _buildModeTools() {
+    final cinema = context.read<AppPreferences>().palette.isCinema;
     final live = _games.where((g) => g.state == GameState.live).length;
     // The time at the right end, pinned while the chips scroll (owner,
     // 2026-11-21: Show clock didn't reach Sports Trak).
     return Row(children: [
       Expanded(
         child: Align(
-          alignment: Alignment.centerLeft,
+          alignment: AlignmentDirectional.centerStart,
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (_dayOffset == 0)
+                if (!cinema && _dayOffset == 0)
                   Padding(
-                    padding: const EdgeInsets.only(right: 12),
+                    padding: const EdgeInsetsDirectional.only(end: 12),
                     child: _LiveCount(count: live),
                   ),
                 SportsChip(
@@ -4336,6 +4338,15 @@ class _SportsScreenState extends State<SportsScreen> with RouteAware {
                   onTap: _openDayMenu,
                 ),
                 ..._toolChips(),
+                if (cinema)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(start: 12, end: 8),
+                    child: MaherSportsSummary(
+                      summary: SportsDaySummary.fromGames(_games),
+                      loading: _loading,
+                      unavailable: _error != null,
+                    ),
+                  ),
               ],
             ),
           ),
@@ -4360,8 +4371,8 @@ class _SportsScreenState extends State<SportsScreen> with RouteAware {
           label: league == null
               ? tr('Standings')
               : league.kind == SportsKind.racing
-                  ? tr('{name} championship', {'name': league.name})
-                  : tr('{name} standings', {'name': league.name}),
+                  ? tr('{name} championship', {'name': tr(league.name)})
+                  : tr('{name} standings', {'name': tr(league.name)}),
           icon: Icons.leaderboard,
           selected: false,
           compact: true,
@@ -5011,7 +5022,7 @@ class _LeagueHeader extends StatelessWidget {
         SportsLogo(url: league.logoUrl, size: 24, fallback: league.shortName),
         const SizedBox(width: 8),
         Flexible(
-          child: Text(league.name,
+          child: Text(tr(league.name),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
@@ -6361,7 +6372,7 @@ class _Hero extends StatelessWidget {
                                     game.league.kind == SportsKind.tennis) &&
                                 ev != null
                             ? ev.title
-                            : game.league.name.toUpperCase(),
+                            : tr(game.league.name).toUpperCase(),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -6830,7 +6841,7 @@ class _GameCardState extends State<_GameCard> {
                                         ),
                                       Flexible(
                                         flex: 3,
-                                        child: Text(g.league.name,
+                                        child: Text(tr(g.league.name),
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                             style: const TextStyle(
