@@ -461,22 +461,29 @@ class _SettingsGradientBackground extends StatelessWidget {
       return const DeepBlueBackdrop(shootingStars: false);
     }
     // OLED black (the TV home): pure black, no palette light.
-    if (!RefinedFinish.of(context) || OledBlack.of(context)) {
+    final palette = context.watch<AppPreferences?>()?.palette;
+    if (OledBlack.of(context) ||
+        (palette?.isCinema == true && palette?.trueBlack == true)) {
       return const ColoredBox(color: Colors.black);
     }
+    final cinema = palette?.isCinema == true;
     final scheme = Theme.of(context).colorScheme;
+    final base = cinema ? scheme.surface : Colors.black;
+    if (!RefinedFinish.of(context)) {
+      return ColoredBox(color: base);
+    }
     return DecoratedBox(
         decoration: BoxDecoration(
-            color: Colors.black,
+            color: base,
             gradient: RadialGradient(
                 center: const Alignment(-0.75, -0.8),
                 radius: 1.65,
                 colors: [
                   Color.alphaBlend(
-                      scheme.primary.withValues(alpha: 0.14), Colors.black),
+                      scheme.primary.withValues(alpha: 0.14), base),
                   Color.alphaBlend(
-                      scheme.secondary.withValues(alpha: 0.035), Colors.black),
-                  Colors.black
+                      scheme.secondary.withValues(alpha: 0.035), base),
+                  base
                 ],
                 stops: const [
                   0,

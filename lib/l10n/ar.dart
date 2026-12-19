@@ -342,4 +342,6 @@ const Map<String, String> kAr = {
   "Best for a regular channel, like a regional network": "أنسب لقناة ثابتة، مثل شبكة إقليمية",
   "Search channels": "البحث عن القنوات",
   "{group} · Now: {now}": "{group} · الآن: {now}",
+  "Maher Cinema": "ماهر سينما",
+  "Maher OLED": "ماهر OLED",
 };

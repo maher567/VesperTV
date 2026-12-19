@@ -1383,6 +1383,23 @@ class AppConstants {
       surface: Color(0xFF1D2024),
     ),
     CyberpunkPalette(
+      id: 'maher_cinema',
+      label: 'Maher Cinema',
+      primary: Color(0xFFFF8098),
+      secondary: Color(0xFFB9A2FF),
+      surface: Color(0xFF080B14),
+      isCinema: true,
+    ),
+    CyberpunkPalette(
+      id: 'maher_oled',
+      label: 'Maher OLED',
+      primary: Color(0xFFFF8098),
+      secondary: Color(0xFFB9A2FF),
+      surface: Colors.black,
+      trueBlack: true,
+      isCinema: true,
+    ),
+    CyberpunkPalette(
       id: 'dark_gold',
       label: 'Dark / Gold',
       primary: Color(0xFFC9A355),

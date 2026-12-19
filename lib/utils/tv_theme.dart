@@ -18,6 +18,43 @@ import 'constants.dart';
 ColorScheme buildPaletteColorScheme(
     CyberpunkPalette palette, Brightness brightness) {
   final isDark = brightness == Brightness.dark;
+  if (palette.isCinema) {
+    // Explicit foreground pairs for the dark cinema identity.
+    // Keep light mode adaptive rather than forcing dark surfaces.
+    if (!isDark) {
+      return ColorScheme.fromSeed(
+          seedColor: palette.primary, brightness: brightness);
+    }
+    final oled = palette.trueBlack;
+    const ink = Color(0xFF080B14);
+    const text = Color(0xFFF8FAFC);
+    const muted = Color(0xFFB8C2D5);
+    return const ColorScheme.dark().copyWith(
+      primary: palette.primary,
+      onPrimary: ink,
+      primaryContainer: palette.primary,
+      onPrimaryContainer: ink,
+      secondary: palette.secondary,
+      onSecondary: ink,
+      secondaryContainer: const Color(0xFF30234F),
+      onSecondaryContainer: const Color(0xFFE2D8FF),
+      tertiary: palette.secondary,
+      onTertiary: ink,
+      surface: palette.surface ?? ink,
+      onSurface: text,
+      onSurfaceVariant: muted,
+      surfaceContainerLowest: oled ? Colors.black : ink,
+      surfaceContainerLow: oled
+          ? const Color(0xFF0D0D0D)
+          : const Color(0xFF101522),
+      surfaceContainer: const Color(0xFF192032),
+      surfaceContainerHigh: const Color(0xFF232C40),
+      surfaceContainerHighest: const Color(0xFF2D374D),
+      outline: const Color(0xFF8793AA),
+      outlineVariant: const Color(0xFF47536B),
+      surfaceTint: Colors.transparent,
+    );
+  }
   if (palette.trueBlack) {
     // Same reasoning as the isMinimal branch below (its own comment has the
     // full story): skip ColorScheme.fromSeed entirely rather than let its
