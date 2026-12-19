@@ -345,4 +345,12 @@ const Map<String, String> kAr = {
   "Maher Cinema": "ماهر سينما",
   "Maher OLED": "ماهر OLED",
   "Items: {n}": "عدد العناصر: {n}",
+  "Search Live TV, Movies, TV Shows & the Media Hub": "ابحث في البث المباشر والأفلام والمسلسلات ومركز الوسائط",
+  "Recent searches": "عمليات البحث الأخيرة",
+  "Programmes": "البرامج",
+  "Best match": "أفضل تطابق",
+  "Newest first": "الأحدث أولًا",
+  "Oldest first": "الأقدم أولًا",
+  "A to Z": "ترتيب تصاعدي",
+  "Z to A": "ترتيب تنازلي",
 };
