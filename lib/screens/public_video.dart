@@ -6,6 +6,10 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../models/viewer_quality.dart';
+
 import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n/l10n.dart';
@@ -19,8 +23,7 @@ Future<void> openPublicVideo(
   final archive =
       uri.host == 'archive.org' && uri.path.startsWith('/download/');
   final roya =
-      uri.host == 'roya.tv' &&
-      RegExp(r'^/(videos|program)/[0-9]+$').hasMatch(uri.path);
+      uri.host == 'roya.tv' && RegExp(r'^/videos/[0-9]+$').hasMatch(uri.path);
   if (uri.scheme != 'https' ||
       uri.userInfo.isNotEmpty ||
       uri.port != 443 ||
@@ -28,7 +31,16 @@ Future<void> openPublicVideo(
     return;
   if (!Platform.isWindows && !Platform.isAndroid) {
     if (native != null) return native();
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (context.mounted)
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            L10n.code == 'ar'
+                ? 'المشغل متاح على ويندوز وأندرويد'
+                : 'Available on Windows and Android',
+          ),
+        ),
+      );
     return;
   }
   final useNative = await Navigator.push<bool>(
@@ -55,6 +67,63 @@ class _VideoPageState extends State<_VideoPage> {
   bool ready = false, waiting = true, failed = false, slow = false;
   Timer? timer;
   int attempt = 0;
+  int height = 0;
+  int? applied;
+  Timer? poll;
+  InAppWebViewController? web;
+  bool checking = false;
+  bool get masked => !widget.archive && applied == null;
+
+  Future<void> checkPlayer(int seq) async {
+    if (!mounted || seq != attempt || checking || widget.archive || web == null)
+      return;
+    checking = true;
+    try {
+      final requested = height;
+      final value = await web!
+          .evaluateJavascript(source: playerViewport(requested))
+          .timeout(const Duration(seconds: 4));
+      if (!mounted || seq != attempt || requested != height) return;
+      final result = value is num
+          ? value.toInt()
+          : int.tryParse(value.toString());
+      if (result == null || result == -1) {
+        if (applied != null) setState(() => applied = null);
+        return;
+      }
+      if (applied != result || waiting) {
+        applied = result;
+        finish(seq, false);
+      }
+    } catch (_) {
+      // A redirect may discard the JS context. Retry on the next tick.
+    } finally {
+      checking = false;
+    }
+  }
+
+  Future<void> chooseHeight(int value) async {
+    setState(() => height = value);
+    unawaited(checkPlayer(attempt));
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (height != value) return;
+      if (await prefs.setInt(qualityPreference, value)) return;
+    } catch (_) {}
+    if (mounted)
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            ar
+                ? 'تعذر حفظ الدقة للمرة المقبلة'
+                : 'Could not save your preference',
+          ),
+        ),
+      );
+  }
+
+  String qualityLabel(int h) => h == 0 ? (ar ? 'تلقائي' : 'Auto') : '${h}p';
+
   bool get ar => L10n.code == 'ar';
   @override
   void initState() {
@@ -64,11 +133,26 @@ class _VideoPageState extends State<_VideoPage> {
 
   Future<void> prepare() async {
     final seq = ++attempt;
+    poll?.cancel();
+    web = null;
+    applied = null;
     timer?.cancel();
     timer = Timer(const Duration(seconds: 20), () {
       if (mounted && waiting) setState(() => slow = true);
     });
     try {
+      if (!widget.archive) {
+        int? saved;
+        try {
+          saved = (await SharedPreferences.getInstance()).getInt(
+            qualityPreference,
+          );
+        } catch (_) {
+          // Preference storage must not block playback.
+        }
+        if (!mounted || seq != attempt) return;
+        if (saved != null && preferredHeights.contains(saved)) height = saved;
+      }
       if (Platform.isWindows) {
         _windows ??= (() async {
           final dir = await getApplicationSupportDirectory();
@@ -101,6 +185,7 @@ class _VideoPageState extends State<_VideoPage> {
   @override
   void dispose() {
     timer?.cancel();
+    poll?.cancel();
     super.dispose();
   }
 
@@ -140,6 +225,40 @@ class _VideoPageState extends State<_VideoPage> {
       appBar: AppBar(
         title: Text(widget.title),
         actions: [
+          if (!widget.archive)
+            PopupMenuButton<int>(
+              tooltip: ar ? 'دقة المشاهدة' : 'Playback quality',
+              initialValue: height,
+              onSelected: chooseHeight,
+              itemBuilder: (_) => [
+                PopupMenuItem<int>(
+                  enabled: false,
+                  child: Text(
+                    ar
+                        ? 'الحد الأعلى للدقة حسب المتاح'
+                        : 'Preferred maximum quality',
+                  ),
+                ),
+                for (final h in preferredHeights)
+                  CheckedPopupMenuItem<int>(
+                    value: h,
+                    checked: height == h,
+                    child: Text(
+                      h == 360 && ar
+                          ? '360p · توفير البيانات'
+                          : qualityLabel(h),
+                    ),
+                  ),
+              ],
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Center(
+                  child: Text(
+                    '${ar ? 'الدقة' : 'Quality'} · ${qualityLabel(height)}',
+                  ),
+                ),
+              ),
+            ),
           if (widget.canSwitch)
             TextButton(
               onPressed: () => Navigator.pop(context, true),
@@ -158,18 +277,35 @@ class _VideoPageState extends State<_VideoPage> {
               prepare();
             },
           ),
-          IconButton(
-            tooltip: ar ? 'فتح في المتصفح' : 'Open in browser',
-            icon: const Icon(Icons.open_in_new),
-            onPressed: external,
-          ),
+          if (widget.archive)
+            IconButton(
+              tooltip: ar ? 'فتح في المتصفح' : 'Open in browser',
+              icon: const Icon(Icons.open_in_new),
+              onPressed: external,
+            ),
         ],
       ),
       body: SafeArea(
         child: Column(
           children: [
             if (waiting) const LinearProgressIndicator(),
-            if (slow || failed)
+            if (!widget.archive && height != 0 && applied != null)
+              Text(
+                applied == -2
+                    ? (ar
+                          ? 'لم يوفّر المصدر تحكماً بالدقة حالياً'
+                          : 'Quality controlled by provider')
+                    : (ar
+                          ? 'حد الدقة المتاح: ${qualityLabel(applied!)}'
+                          : 'Available cap: ${qualityLabel(applied!)}'),
+              ),
+            if ((slow || failed) && !widget.archive)
+              Text(
+                ar
+                    ? 'تعذر تحميل المشغل حتى الآن. اضغط زر التحديث لإعادة المحاولة.'
+                    : 'Player unavailable. Use refresh to retry.',
+              ),
+            if (widget.archive && (slow || failed))
               TextButton(
                 onPressed: external,
                 child: Text(
@@ -180,48 +316,93 @@ class _VideoPageState extends State<_VideoPage> {
               ),
             if (ready)
               Expanded(
-                child: InAppWebView(
-                  key: ValueKey(seq),
-                  webViewEnvironment: environment,
-                  initialData: widget.archive
-                      ? InAppWebViewInitialData(data: html)
-                      : null,
-                  initialUrlRequest: widget.archive
-                      ? null
-                      : URLRequest(url: WebUri(widget.uri.toString())),
-                  initialSettings: InAppWebViewSettings(
-                    mediaPlaybackRequiresUserGesture: false,
-                    allowsInlineMediaPlayback: true,
-                    allowFileAccess: false,
-                    allowContentAccess: false,
-                    useShouldOverrideUrlLoading: true,
-                  ),
-                  shouldOverrideUrlLoading: (_, action) async {
-                    final url = action.request.url;
-                    if (action.isForMainFrame == false ||
-                        url?.scheme == 'about' ||
-                        (widget.archive && url?.scheme == 'data'))
-                      return NavigationActionPolicy.ALLOW;
-                    if (url != null &&
-                        url.scheme == 'https' &&
-                        (url.host == 'roya.tv' ||
-                            url.host.endsWith('.roya.tv')))
-                      return NavigationActionPolicy.ALLOW;
-                    return NavigationActionPolicy.CANCEL;
-                  },
-                  onPermissionRequest: (_, req) async => PermissionResponse(
-                    resources: req.resources,
-                    action: PermissionResponseAction.DENY,
-                  ),
-                  onLoadStop: (_, __) {
-                    if (!failed) finish(seq, false);
-                  },
-                  onReceivedHttpError: (_, req, res) {
-                    if (req.isForMainFrame == true) finish(seq, true);
-                  },
-                  onReceivedError: (_, req, err) {
-                    if (req.isForMainFrame == true) finish(seq, true);
-                  },
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    IgnorePointer(
+                      ignoring: masked,
+                      child: Opacity(
+                        opacity: masked ? 0.01 : 1,
+                        child: InAppWebView(
+                          onWebViewCreated: (controller) {
+                            web = controller;
+                            if (!widget.archive) {
+                              poll?.cancel();
+                              poll = Timer.periodic(
+                                const Duration(seconds: 2),
+                                (_) => checkPlayer(seq),
+                              );
+                            }
+                          },
+                          key: ValueKey(seq),
+                          webViewEnvironment: environment,
+                          initialData: widget.archive
+                              ? InAppWebViewInitialData(data: html)
+                              : null,
+                          initialUrlRequest: widget.archive
+                              ? null
+                              : URLRequest(url: WebUri(widget.uri.toString())),
+                          initialSettings: InAppWebViewSettings(
+                            mediaPlaybackRequiresUserGesture: false,
+                            allowsInlineMediaPlayback: true,
+                            allowFileAccess: false,
+                            allowContentAccess: false,
+                            useShouldOverrideUrlLoading: true,
+                          ),
+                          shouldOverrideUrlLoading: (_, action) async {
+                            final url = action.request.url;
+                            if (action.isForMainFrame == false ||
+                                url?.scheme == 'about' ||
+                                (widget.archive && url?.scheme == 'data'))
+                              return NavigationActionPolicy.ALLOW;
+                            if (url != null &&
+                                url.scheme == 'https' &&
+                                (url.host == 'roya.tv' ||
+                                    url.host.endsWith('.roya.tv')))
+                              return NavigationActionPolicy.ALLOW;
+                            return NavigationActionPolicy.CANCEL;
+                          },
+                          onPermissionRequest: (_, req) async =>
+                              PermissionResponse(
+                                resources: req.resources,
+                                action: PermissionResponseAction.DENY,
+                              ),
+                          onLoadStart: (_, __) {
+                            if (!widget.archive &&
+                                mounted &&
+                                seq == attempt &&
+                                applied != null)
+                              setState(() => applied = null);
+                          },
+                          onLoadStop: (_, __) {
+                            if (!widget.archive) {
+                              unawaited(checkPlayer(seq));
+                              return;
+                            }
+                            if (!failed) finish(seq, false);
+                          },
+                          onReceivedHttpError: (_, req, res) {
+                            if (req.isForMainFrame == true) finish(seq, true);
+                          },
+                          onReceivedError: (_, req, err) {
+                            if (req.isForMainFrame == true) finish(seq, true);
+                          },
+                        ),
+                      ),
+                    ),
+                    if (masked)
+                      ColoredBox(
+                        color: Colors.black,
+                        child: Center(
+                          child: Text(
+                            ar
+                                ? 'جارٍ تجهيز المشغّل · رؤيا'
+                                : 'Loading player · Roya TV',
+                            style: const TextStyle(color: Colors.white),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
           ],

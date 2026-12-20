@@ -1,4 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import 'dart:async';
+
+import '../models/league_highlights.dart';
+
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
@@ -30,11 +34,56 @@ class _FootballClipsState extends State<FootballClips> {
   late DateTime day = widget.game == null
       ? today.subtract(const Duration(days: 1))
       : DateUtils.dateOnly(widget.game!.start.toUtc());
+  late int league = widget.game == null ? 4328 : 0;
+  Timer? refresh;
+  bool loading = false;
+  int serial = 0;
+  @override
+  void initState() {
+    super.initState();
+    refresh = Timer.periodic(const Duration(minutes: 10), (_) {
+      if (mounted &&
+          league != 0 &&
+          !loading &&
+          ModalRoute.of(context)?.isCurrent == true &&
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed)
+        change(0);
+    });
+  }
+
   final client = http.Client();
   final cache = <String, List<FootballClip>>{};
   late Future<List<FootballClip>> request = load();
   String get date => day.toIso8601String().substring(0, 10);
+  final recent = <int, List<FootballClip>>{};
+  bool stale = false;
   Future<List<FootballClip>> load() async {
+    final id = ++serial;
+    final selected = league;
+    stale = false;
+    loading = true;
+    try {
+      if (selected == 0) return await daily();
+      final clips = await leagueHighlights(
+        selected,
+        (path) => SportsDbSource.leagueFeed(client, path),
+      );
+      if (id == serial) recent[selected] = clips;
+      return clips;
+    } catch (_) {
+      if (id == serial &&
+          selected != 0 &&
+          recent[selected]?.isNotEmpty == true) {
+        stale = true;
+        return recent[selected]!;
+      }
+      rethrow;
+    } finally {
+      if (id == serial) loading = false;
+    }
+  }
+
+  Future<List<FootballClip>> daily() async {
     final key = date;
     if (cache.containsKey(key)) return cache[key]!;
     final result = await SportsDbSource.get(
@@ -55,6 +104,7 @@ class _FootballClipsState extends State<FootballClips> {
 
   @override
   void dispose() {
+    refresh?.cancel();
     client.close();
     super.dispose();
   }
@@ -68,27 +118,74 @@ class _FootballClipsState extends State<FootballClips> {
       body: SafeArea(
         child: Column(
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                IconButton(
-                  tooltip: ar ? 'اليوم السابق' : 'Previous day',
-                  icon: const Icon(Icons.chevron_left),
-                  onPressed: () => change(-1),
-                ),
-                Text('$date UTC'),
-                IconButton(
-                  tooltip: ar ? 'اليوم التالي' : 'Next day',
-                  icon: const Icon(Icons.chevron_right),
-                  onPressed: day.isBefore(today) ? () => change(1) : null,
-                ),
-                IconButton(
-                  tooltip: ar ? 'تحديث' : 'Refresh',
-                  icon: const Icon(Icons.refresh),
-                  onPressed: () => change(0),
-                ),
-              ],
+            SizedBox(
+              height: 52,
+              child: ListView(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                scrollDirection: Axis.horizontal,
+                children: [
+                  for (final code in [...majorLeagues.keys, 0])
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: ChoiceChip(
+                        label: Text(
+                          code == 0
+                              ? (ar ? 'حسب التاريخ' : 'By date')
+                              : (ar
+                                    ? majorLeagues[code]!.$1
+                                    : majorLeagues[code]!.$2),
+                        ),
+                        selected: league == code,
+                        onSelected: (_) {
+                          if (league == code) return;
+                          league = code;
+                          change(0);
+                        },
+                      ),
+                    ),
+                ],
+              ),
             ),
+            if (league != 0)
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Flexible(
+                    child: Text(
+                      ar
+                          ? 'آخر جولتين · تحديث كل 10 دقائق'
+                          : 'Last two rounds · Refresh every 10 min',
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.refresh),
+                    tooltip: ar ? 'تحديث' : 'Refresh',
+                    onPressed: () => change(0),
+                  ),
+                ],
+              )
+            else
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  IconButton(
+                    tooltip: ar ? 'اليوم السابق' : 'Previous day',
+                    icon: const Icon(Icons.chevron_left),
+                    onPressed: () => change(-1),
+                  ),
+                  Text('$date UTC'),
+                  IconButton(
+                    tooltip: ar ? 'اليوم التالي' : 'Next day',
+                    icon: const Icon(Icons.chevron_right),
+                    onPressed: day.isBefore(today) ? () => change(1) : null,
+                  ),
+                  IconButton(
+                    tooltip: ar ? 'تحديث' : 'Refresh',
+                    icon: const Icon(Icons.refresh),
+                    onPressed: () => change(0),
+                  ),
+                ],
+              ),
             TextButton.icon(
               icon: const Icon(Icons.video_library),
               label: Text(
@@ -118,7 +215,9 @@ class _FootballClipsState extends State<FootballClips> {
                     );
                   final rows = snap.data!;
                   final fromMatch =
-                      g != null && DateUtils.isSameDay(day, g.start.toUtc());
+                      league == 0 &&
+                      g != null &&
+                      DateUtils.isSameDay(day, g.start.toUtc());
                   bool matches(FootballClip c) =>
                       g != null &&
                       fromMatch &&
@@ -130,7 +229,19 @@ class _FootballClipsState extends State<FootballClips> {
                   return ListView(
                     padding: const EdgeInsets.all(16),
                     children: [
-                      if (rows.isEmpty)
+                      if (stale)
+                        Text(
+                          ar
+                              ? 'تعذر التحديث، نعرض آخر نتائج محفوظة'
+                              : 'Refresh failed. Showing saved results.',
+                        ),
+                      if (rows.isEmpty && league != 0)
+                        Text(
+                          ar
+                              ? 'لم ينشر المصدر ملخصات للجولتين بعد'
+                              : 'No highlights published yet for these rounds.',
+                        ),
+                      if (rows.isEmpty && league == 0)
                         Text(
                           ar
                               ? 'لا توجد فيديوهات لهذا اليوم. جرّب اليوم السابق.'

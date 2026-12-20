@@ -91,8 +91,8 @@ class FreeLibrary extends StatelessWidget {
         if (arabicTitles.isNotEmpty) ...[
           Text(
             ar
-                ? 'أعمال عربية · المشاهدة عبر موقع رؤيا الرسمي'
-                : 'Arabic titles · Watch via Roya TV',
+                ? 'أعمال عربية · مشغّل مدمج من رؤيا'
+                : 'Arabic titles · Roya TV player',
           ),
           for (final t in arabicTitles)
             Card(

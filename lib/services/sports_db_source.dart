@@ -25,6 +25,12 @@ import 'sports_channel_matcher.dart' show sportsNormalize;
 class SportsDbSource {
   static const _base = 'https://www.thesportsdb.com/api/v1/json/123';
 
+  static Future<String> leagueFeed(http.Client client, String path) async {
+    final response = await get(client, Uri.parse('$_base/$path'));
+    if (response.statusCode != 200) throw Exception(response.statusCode);
+    return response.body;
+  }
+
   static Uri footballClipsUrl(String date) =>
       Uri.parse('$_base/eventshighlights.php?d=$date&s=Soccer');
 
