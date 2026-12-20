@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 import 'dart:async';
+import 'football_clips.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -549,6 +550,11 @@ class _SportsHighlightsScreenState extends State<SportsHighlightsScreen> {
       child: Row(
         children: [
           const SportsBackButton(),
+          IconButton(
+            tooltip: footballLabel,
+            icon: const Icon(Icons.sports_soccer),
+            onPressed: () => showFootballClips(context),
+          ),
           Text(tr('Highlights'),
               style: Theme.of(context)
                   .textTheme

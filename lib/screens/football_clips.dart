@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+
+import '../l10n/l10n.dart';
+import '../models/football_clip.dart';
+import '../models/sports.dart';
+import '../services/sports_db_source.dart';
+import 'youtube_playback.dart';
+
+String get footballLabel =>
+    L10n.code == 'ar' ? 'ملخصات كرة القدم' : 'Football highlights';
+
+Future<void> showFootballClips(BuildContext context, {SportsGame? game}) async {
+  await Navigator.of(context)
+      .push(MaterialPageRoute<void>(builder: (_) => FootballClips(game: game)));
+}
+
+class FootballClips extends StatefulWidget {
+  const FootballClips({super.key, this.game});
+  final SportsGame? game;
+  @override
+  State<FootballClips> createState() => _FootballClipsState();
+}
+
+class _FootballClipsState extends State<FootballClips> {
+  static DateTime get today => DateUtils.dateOnly(DateTime.now().toUtc());
+  late DateTime day = widget.game == null
+      ? today.subtract(const Duration(days: 1))
+      : DateUtils.dateOnly(widget.game!.start.toUtc());
+  final client = http.Client();
+  final cache = <String, List<FootballClip>>{};
+  late Future<List<FootballClip>> request = load();
+  String get date => day.toIso8601String().substring(0, 10);
+  Future<List<FootballClip>> load() async {
+    final key = date;
+    if (cache.containsKey(key)) return cache[key]!;
+    final result = await SportsDbSource.get(
+      client,
+      SportsDbSource.footballClipsUrl(key),
+    );
+    if (result.statusCode != 200) throw Exception(result.statusCode);
+    return cache[key] = FootballClip.parse(result.body);
+  }
+
+  void change(int days) {
+    setState(() {
+      day = DateTime(day.year, day.month, day.day + days);
+      if (days == 0) cache.remove(date);
+      request = load();
+    });
+  }
+
+  @override
+  void dispose() {
+    client.close();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ar = L10n.code == 'ar';
+    final g = widget.game;
+    return Scaffold(
+      appBar: AppBar(title: Text(footballLabel)),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                IconButton(
+                  tooltip: ar ? 'اليوم السابق' : 'Previous day',
+                  icon: const Icon(Icons.chevron_left),
+                  onPressed: () => change(-1),
+                ),
+                Text('$date UTC'),
+                IconButton(
+                  tooltip: ar ? 'اليوم التالي' : 'Next day',
+                  icon: const Icon(Icons.chevron_right),
+                  onPressed: day.isBefore(today) ? () => change(1) : null,
+                ),
+                IconButton(
+                  tooltip: ar ? 'تحديث' : 'Refresh',
+                  icon: const Icon(Icons.refresh),
+                  onPressed: () => change(0),
+                ),
+              ],
+            ),
+            const Text('TheSportsDB · YouTube'),
+            Expanded(
+              child: FutureBuilder<List<FootballClip>>(
+                future: request,
+                builder: (ctx, snap) {
+                  if (snap.connectionState != ConnectionState.done)
+                    return const Center(child: CircularProgressIndicator());
+                  if (snap.hasError)
+                    return Center(
+                      child: TextButton(
+                        onPressed: () => change(0),
+                        child: Text(
+                          ar
+                              ? 'تعذر الاتصال. حاول مجددًا'
+                              : 'Could not load. Retry',
+                        ),
+                      ),
+                    );
+                  final rows = snap.data!;
+                  final fromMatch =
+                      g != null && DateUtils.isSameDay(day, g.start.toUtc());
+                  bool matches(FootballClip c) =>
+                      g != null &&
+                      fromMatch &&
+                      c.matches(g.home.name, g.away.name);
+                  final ordered = [
+                    ...rows.where(matches),
+                    ...rows.where((c) => !matches(c)),
+                  ];
+                  return ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      if (rows.isEmpty)
+                        Text(
+                          ar
+                              ? 'لا توجد فيديوهات لهذا اليوم. جرّب اليوم السابق.'
+                              : 'No clips today. Try the previous day.',
+                        ),
+                      if (fromMatch && rows.isNotEmpty && !rows.any(matches))
+                        Text(
+                          ar
+                              ? 'لا يوجد تطابق مؤكد لمباراتك. هذه ملخصات أخرى من اليوم نفسه.'
+                              : 'No exact match. Other clips from this day are listed below.',
+                        ),
+                      for (final clip in ordered)
+                        Card(
+                          child: ListTile(
+                            autofocus: clip == ordered.first,
+                            leading: Image.network(
+                              'https://i.ytimg.com/vi/${clip.video}/default.jpg',
+                              width: 80,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) =>
+                                  const Icon(Icons.sports_soccer),
+                            ),
+                            title: Text(clip.title),
+                            subtitle: Text(clip.league),
+                            trailing: const Icon(Icons.play_circle),
+                            onTap: () => playYouTubeVideo(
+                              context,
+                              clip.video,
+                              clip.title,
+                            ),
+                          ),
+                        ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -80,6 +80,7 @@ import 'sports_my_teams_screen.dart';
 import 'sports_league_manager_screen.dart';
 import 'sports_standings_screen.dart';
 import 'sports_highlights_screen.dart';
+import 'football_clips.dart';
 import '../l10n/l10n.dart';
 import '../utils/desktop_platform.dart';
 import '../widgets/desktop_video_status.dart';
@@ -4399,6 +4400,16 @@ class _SportsScreenState extends State<SportsScreen> with RouteAware {
           compact: true,
           onFocus: () => _zone = 2,
           onTap: _openHighlights,
+        ),
+      if (!kAppStoreBinary)
+        SportsChip(
+          focusNode: _chipNode('football-clips'),
+          label: footballLabel,
+          icon: Icons.sports_soccer,
+          selected: false,
+          compact: true,
+          onFocus: () => _zone = 2,
+          onTap: () => showFootballClips(context),
         ),
       // Sports networks (TSN, ESPN…) as cards (SportsChannelsScreen).
       SportsChip(

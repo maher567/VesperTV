@@ -22,6 +22,9 @@ import 'package:media_kit_video/media_kit_video.dart'
 import 'package:provider/provider.dart';
 
 import '../l10n/l10n.dart';
+import '../models/free_catalog.dart';
+import '../utils/app_store.dart';
+import 'free_library.dart';
 import '../models/archive_models.dart';
 import '../models/hub_collection.dart';
 import '../models/channel.dart';
@@ -1433,7 +1436,21 @@ class _HomeScreenState extends State<HomeScreen> {
     ]);
   }
 
+  _HomeRow _freeRow(bool series) => _HomeRow(
+      series ? HomeRowKind.newShows : HomeRowKind.newMovies, _CardShape.poster, [
+        for (final t in (series ? freeSeries : freeMovies))
+          _HomeItem(
+            key: 'free:${t.videos.first.item}',
+            title: t.name(L10n.code == 'ar'),
+            subtitle: '${t.year} · Internet Archive',
+            imageUrl: t.videos.first.cover,
+            open: (ctx) => openFreeTitle(ctx, t),
+          ),
+      ], title: freeHeading(series));
+
   Future<_HomeRow?> _newMoviesRow(PlaylistManager playlist) async {
+    if (!kAppStoreBinary && playlist.vodGroups.isEmpty &&
+        !context.read<AppPreferences>().hideMovies) return _freeRow(false);
     final movies = await playlist.whatsNewVod(limit: 20);
     return _HomeRow(HomeRowKind.newMovies, _CardShape.poster, [
       for (final c in movies)
@@ -1450,6 +1467,8 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<_HomeRow?> _newShowsRow(PlaylistManager playlist) async {
+    if (!kAppStoreBinary && playlist.seriesGroups.isEmpty &&
+        !context.read<AppPreferences>().hideShows) return _freeRow(true);
     final shows = await playlist.whatsNewSeries(limit: 20);
     return _HomeRow(HomeRowKind.newShows, _CardShape.poster, [
       for (final s in shows)

@@ -25,6 +25,9 @@ import 'sports_channel_matcher.dart' show sportsNormalize;
 class SportsDbSource {
   static const _base = 'https://www.thesportsdb.com/api/v1/json/123';
 
+  static Uri footballClipsUrl(String date) =>
+      Uri.parse('$_base/eventshighlights.php?d=$date&s=Soccer');
+
   static const _burst = 6;
   static const _refill = Duration(seconds: 4);
   static double _tokens = _burst.toDouble();

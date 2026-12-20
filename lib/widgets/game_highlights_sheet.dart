@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 
 import '../l10n/l10n.dart';
 import '../models/channel.dart';
+import '../screens/football_clips.dart';
 import '../models/game_highlight.dart';
 import '../models/sports.dart';
 import '../screens/desktop_player_screen.dart';
@@ -80,6 +81,11 @@ Future<void> Function(BuildContext context, List<Channel> channels, int start)?
 
 Future<void> playHighlightChannels(
     BuildContext context, List<Channel> channels, int start) async {
+  await playTransientChannels(context, channels, start);
+}
+
+Future<void> playTransientChannels(
+    BuildContext context, List<Channel> channels, int start) async {
   final channel = channels[start];
   final queue = channels.length > 1 ? channels : null;
   if (usesMediaKit) {
@@ -95,7 +101,10 @@ Future<void> playHighlightChannels(
   await Navigator.of(context)
       .push(PlayerPageRoute(builder: (_) => PlayerScreen(channel: channel)));
   // Back on Sports Trak: no highlight left playing behind it.
-  if (isHighlightChannel(playback.currentChannel)) await playback.stop();
+  if (isHighlightChannel(playback.currentChannel) ||
+      channels.any((item) => item.id == playback.currentChannel?.id)) {
+    await playback.stop();
+  }
   playback.setUpNextQueue(null);
 }
 
@@ -200,8 +209,14 @@ class _HighlightsMenuState extends State<_HighlightsMenu> {
                     tr('No highlights yet. The leagues usually post them within a few hours after the game.'),
                     style: const TextStyle(color: Colors.white70)),
               ),
+              if (widget.game.league.soccer)
+                TvMenuTile(
+                    autofocus: true,
+                    icon: Icons.sports_soccer,
+                    title: footballLabel,
+                    onTap: () => showFootballClips(context, game: widget.game)),
               TvMenuTile(
-                  autofocus: true,
+                  autofocus: !widget.game.league.soccer,
                   icon: Icons.close,
                   title: tr('Close'),
                   onTap: () => Navigator.of(context).pop()),

@@ -25,6 +25,7 @@ import '../widgets/deep_blue_backdrop.dart';
 import '../utils/name_order.dart';
 import '../utils/refined_finish.dart';
 import 'dart:async';
+import 'free_library.dart';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -10889,6 +10890,16 @@ class _TvHomeScreenState extends State<TvHomeScreen>
   }
 
   Widget _buildMainArea(PlaylistManager playlist, EpgService epg) {
+    if (!kAppStoreBinary && !_showHistory && !_showFavorites &&
+        ((_tab == 'Movies' && playlist.vodGroups.isEmpty) ||
+         (_tab == 'TV Shows' && playlist.seriesGroups.isEmpty))) {
+      final search = _tabSearchOpen && _tabSearchHere;
+      final library = FreeLibrary(series: _tab == 'TV Shows',
+          query: search ? _tabQuery : '');
+      return search
+          ? Column(children: [_tabSearchField(), Expanded(child: library)])
+          : library;
+    }
     if (_tabSearchOpen && _tabSearchHere) {
       return Column(children: [
         _tabSearchField(),
