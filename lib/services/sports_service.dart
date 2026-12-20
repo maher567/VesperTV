@@ -180,6 +180,80 @@ class SportsService {
     return first == last ? [first] : [first, last];
   }
 
+  // Each league gets its own deadline so a slow request can't discard the
+  // other leagues' results. In-flight primary requests still warm the cache.
+  static const _footballIds = {
+    'eng.1': 4328, 'esp.1': 4335, 'ger.1': 4331,
+    'ita.1': 4332, 'fra.1': 4334,
+  };
+  final _backupDays = <String, (DateTime, Future<List<SportsGame>>)>{};
+
+  Future<List<SportsGame>> _backupDay(
+      SportsLeague league, int id, DateTime date) {
+    final key = '$id/${_espnDate(date)}';
+    final now = DateTime.now();
+    _backupDays.removeWhere((_, v) => now.difference(v.$1).inMinutes >= 3);
+    return (_backupDays[key] ??= (now, () async {
+      final uri = SportsDbSource.footballDay(id, date);
+      final response = await SportsDbSource.get(_client, uri);
+      if (response.statusCode != 200) throw Exception('Schedule unavailable');
+      final data = jsonDecode(response.body);
+      if (data is! Map || !data.containsKey('events')) {
+        throw const FormatException();
+      }
+      final events = (data['events'] ?? []) as List;
+      final rows = [
+        for (final event in events.whereType<Map>())
+          if ('${event['idLeague']}' == '$id' && event['idEvent'] != null)
+            {...event, 'idEvent': 'db:${event['idEvent']}'}
+      ];
+      return parseSportsDbEvents((jsonEncode({'events': rows}), league));
+    }().catchError((Object error) {
+      _backupDays.remove(key);
+      throw error;
+    }))).$2;
+  }
+
+  Future<(List<SportsGame>, bool)> screenSchedule(
+      List<SportsLeague> leagues, DateTime day) async {
+    var failed = false;
+    final result = <String,SportsGame>{};
+    await Future.wait(leagues.map((league) async {
+      try {
+        final games = await gamesForDay([league], day)
+            .timeout(const Duration(seconds: 9));
+        if (games.isNotEmpty || hasReliableSchedule(league, day)) {
+          for (final game in games) {
+            result['${league.id}:${game.id}'] = game;
+          }
+          return;
+        }
+      } catch (_) {
+        // A missing response does not imply a day without fixtures.
+      }
+      failed = true;
+      final id = _footballIds[league.id];
+      if (id == null) return;
+      await Future.wait(sportsDbDatesFor(day).reversed.map((date) async {
+        try {
+          final games = await _backupDay(league, id, date)
+              .timeout(const Duration(seconds: 10));
+          for (final game in games) {
+            final t = game.start.toLocal();
+            if (t.year == day.year && t.month == day.month && t.day == day.day) {
+              result['${league.id}:${game.id}'] = game;
+            }
+          }
+        } catch (_) {
+          // Other dates and leagues are still useful.
+        }
+      }));
+    }));
+    final games = result.values.toList()
+      ..sort((a,b) => a.start.compareTo(b.start));
+    return (games,failed);
+  }
+
   Future<List<SportsGame>> gamesForDay(
       List<SportsLeague> leagues, DateTime day) async {
     final local = DateTime(day.year, day.month, day.day);
@@ -595,6 +669,7 @@ class SportsService {
   /// [fresh]: skip the cache (a goal alert needs the goal just scored).
   Future<SportsGameSummary?> gameSummary(SportsGame game,
       {bool fresh = false}) {
+    if (game.id.startsWith('db:')) return Future.value(const SportsGameSummary());
     if (game.league.sportsDbId != null ||
         (game.league.isCfl && game.statusText == 'Score unavailable')) {
       return _tableSummary(game);

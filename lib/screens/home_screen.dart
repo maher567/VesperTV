@@ -95,6 +95,7 @@ import '../widgets/desktop_video_status.dart';
 import '../widgets/plane_video.dart';
 import '../widgets/team_match_card.dart';
 import '../widgets/maher_home_section.dart';
+import '../widgets/home_series_panel.dart';
 import '../utils/focus_look.dart';
 
 /// The Home page (top of the tabs column, or Settings > Startup > Open on:
@@ -259,13 +260,13 @@ class _HomeScreenState extends State<HomeScreen> {
   // own): size and spacing; 100 x 150 / 176 x 99 and 14 apart at 100 %.
   // Each row keeps its own shape (posters or wide).
   static double get _posterW =>
-      100.0 * PosterLook.current.scale * PosterLook.current.widthFactor;
+      126.0 * PosterLook.current.scale * PosterLook.current.widthFactor;
   static double get _posterH =>
-      150.0 * PosterLook.current.scale * PosterLook.current.heightFactor;
+      189.0 * PosterLook.current.scale * PosterLook.current.heightFactor;
   static double get _wideW =>
-      176.0 * PosterLook.current.scale * PosterLook.current.widthFactor;
+      272.0 * PosterLook.current.scale * PosterLook.current.widthFactor;
   static double get _wideH =>
-      99.0 * PosterLook.current.scale * PosterLook.current.heightFactor;
+      153.0 * PosterLook.current.scale * PosterLook.current.heightFactor;
   static double get _gap => (14.0 + PosterLook.current.extraGap).clamp(4.0, 40.0);
   static const _sidePad = 40.0;
 
@@ -1439,13 +1440,17 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   _HomeRow _freeRow(bool series) => _HomeRow(
-      series ? HomeRowKind.newShows : HomeRowKind.newMovies, _CardShape.poster, [
+      series ? HomeRowKind.newShows : HomeRowKind.newMovies, _CardShape.wide, [
         for (final t in (series ? royaSeries : royaMovies))
           _HomeItem(
             key: 'roya:${t.id}',
             title: t.name,
             subtitle: 'رؤيا · Roya TV',
             imageUrl: t.cover,
+            backdropUrl: t.cover,
+            description: series
+                ? '${t.episodes.length} ${L10n.code == 'ar' ? 'حلقة متاحة' : 'episodes'}'
+                : null,
             open: (ctx) => openRoyaTitle(ctx, t),
           ),
         for (final t in (series ? freeSeries : freeMovies))
@@ -1833,7 +1838,7 @@ class _HomeScreenState extends State<HomeScreen> {
     // a wide row's subtitle) + a little air.
     double need(PosterLook look) =>
         38 +
-        150.0 * look.scale * look.heightFactor * 1.04 +
+        189.0 * look.scale * look.heightFactor * 1.04 +
         (look.showTitles ? 48 : 20) +
         8;
     return PosterLook.fitBanner(
@@ -2561,6 +2566,9 @@ class _HomeScreenState extends State<HomeScreen> {
         !hideProfiles && phoneMini == null && widget.phoneHeader == null;
     _musicShown = _gearShown && !prefs.musicTabHidden;
     _loadSpotlight();
+    final seriesRow = prefs.hideShows ? null : _rows
+        .where((r) => r.kind == HomeRowKind.newShows && r.items.isNotEmpty)
+        .firstOrNull;
     final spotOn = !phone && _spotlightOn;
     // Bigger than the Media Hub's: it IS the top of Home while it's up
     // (owner's 1085 photo: "needs to be bigger and take over the score
@@ -2889,6 +2897,39 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ),
+            if (seriesRow != null)
+              Positioned(
+                left: 0,
+                top: size.height * .32,
+                child: Material(
+                  color: scheme.primaryContainer,
+                  elevation: 8,
+                  borderRadius: const BorderRadius.horizontal(right: Radius.circular(18)),
+                  clipBehavior: Clip.antiAlias,
+                  child: Tooltip(
+                    message: L10n.code == 'ar' ? 'تصفّح المسلسلات' : 'Browse series',
+                    child: InkWell(
+                      onTap: () async {
+                        final items = seriesRow.items;
+                        final picked = await showSeriesPanel(context, [
+                          for (final item in items)
+                            (name: item.title, art: item.imageUrl, subtitle: item.description ?? item.subtitle),
+                        ]);
+                        if (mounted && picked != null) await _open(items[picked]);
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 16),
+                        child: Column(mainAxisSize: MainAxisSize.min, children: [
+                          Icon(Icons.video_library_outlined, color: scheme.onPrimaryContainer, size: 20),
+                          const SizedBox(height: 8),
+                          Icon(Icons.chevron_right, textDirection: TextDirection.ltr,
+                              color: scheme.onPrimaryContainer, size: 20),
+                        ]),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
           ],
         ),
       ),
@@ -2922,7 +2963,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       : Colors.white),
               child: child!,
             ),
-            child: cinema
+            child: cinema || row.shape == _CardShape.wide
                 ? MaherHomeSection(
                     title: row.title ?? tr(row.kind.title),
                     count: row.items.length,

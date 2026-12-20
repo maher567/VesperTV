@@ -6332,7 +6332,7 @@ class _TvHomeScreenState extends State<TvHomeScreen>
   /// the tab; no hold menu there).
   List<TvPillItem> _pillItems({BuildContext? home}) {
     final onHome = home != null;
-    return [
+    final items = <TvPillItem>[
       // While the PiP window floats: first, its menu (owner, 2026-12-13).
       if (TvPip.instance.floating.value != null)
         TvPillItem(
@@ -6347,7 +6347,7 @@ class _TvHomeScreenState extends State<TvHomeScreen>
           id: id,
           icon: spec.icon,
           label: spec.label,
-          selected: !onHome && _destOnScreen(id),
+          selected: onHome ? id == 'Home' : _destOnScreen(id),
           focusNode: onHome ? null : _destNode(id),
           onTap: (_) => _movingTab != null
               ? _endTabMove()
@@ -6364,6 +6364,13 @@ class _TvHomeScreenState extends State<TvHomeScreen>
               ? _endTabMove()
               : _openPillMore(slot, home: home)),
     ];
+    final index = items.indexWhere((item) => item.id == 'Home');
+    if (index >= 0 && _movingTab == null) {
+      final middle = items.length ~/ 2;
+      final homeItem = items.removeAt(index);
+      items.insert(middle, homeItem);
+    }
+    return items;
   }
 
   // ---- The main tabs' order, Move and More (owner, 2026-12-08) ------------
@@ -6448,6 +6455,7 @@ class _TvHomeScreenState extends State<TvHomeScreen>
 
   /// [id] is what's on screen (TV, On Demand's section).
   bool _destOnScreen(String id) => switch (id) {
+        'Home' => _tab == 'Home',
         'TV' => _tab == 'TV',
         'ondemand' => _isOnDemandTab(_tab),
         _ => false,
@@ -6844,7 +6852,7 @@ class _TvHomeScreenState extends State<TvHomeScreen>
     }
     // Portrait phone: Home is the bottom pill's first tab, shown in place
     // so the pill stays under it (owner, 2026-11-13).
-    if (_compact) {
+    if (_compact || _topPill) {
       _onTabChanged('Home');
       return;
     }
@@ -8621,7 +8629,7 @@ class _TvHomeScreenState extends State<TvHomeScreen>
                     ),
                     const CatalogWarmupBanner(),
                     Expanded(
-                      child: (playlist.error != null &&
+                      child: (_tab != 'Home' && playlist.error != null &&
                               playlist.channels.isEmpty)
                           ? Center(
                               child: Padding(

@@ -256,6 +256,10 @@ const List<String> kDefaultSportsLeagueIds = [
   'nba',
   'mlb',
   'eng.1',
+  'esp.1',
+  'ger.1',
+  'ita.1',
+  'fra.1',
   'uefa.champions',
 ];
 

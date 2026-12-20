@@ -77,6 +77,9 @@ class SportsDbSource {
     _tokens -= 1;
   }
 
+  static Uri footballDay(int id, DateTime utcDate) =>
+      Uri.parse('$_base/eventsday.php?d=${_date(utcDate)}&l=$id');
+
   static Uri dayUrl(SportsLeague league, DateTime utcDate) =>
       Uri.parse('$_base/eventsday.php?d=${_date(utcDate)}'
           '&l=${league.sportsDbId}');

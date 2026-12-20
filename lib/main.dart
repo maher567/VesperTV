@@ -1386,6 +1386,7 @@ class _NoxIptvAppState extends State<NoxIptvApp>
       // Where catch-up programmes were left (per viewer).
       CatchupResume.init(_storage);
       ArchiveReadyWatch.instance.init(_storage);
+      await _storage.prepareMaherHome();
       _preferences = AppPreferences(_storage);
       await _preferences.init();
       // V-Musik settings > App > Music only: VesperTV is V-Musik alone this

@@ -701,6 +701,7 @@ class _SportsScreenState extends State<SportsScreen> with RouteAware {
       : _leagues.where((l) => l.id == _leagueFilter).toList();
 
   Future<void> _load({bool silent = false}) async {
+    if (silent && _loading) return;
     final token = ++_loadToken;
     final viewer = _storage.viewerGeneration;
     final day = _day;
@@ -711,14 +712,23 @@ class _SportsScreenState extends State<SportsScreen> with RouteAware {
         _error = null;
       });
     }
-    final dayGames =
-        await _service.gamesForDay(hideEmpty ? _leagues : _shownLeagues, day);
+    final requested = hideEmpty ? _leagues : _shownLeagues;
+    final (dayGames, incomplete) = widget.service == null
+        ? await _service.screenSchedule(requested, day)
+        : (await _service.gamesForDay(requested, day), false);
     if (!mounted ||
         token != _loadToken ||
         viewer != _storage.viewerGeneration) {
       return;
     }
     if (day != _day) return _load(silent: silent);
+    // A failed background refresh must not erase the current day's fixtures.
+    if (silent && incomplete && dayGames.isEmpty && _games.isNotEmpty &&
+        _games.every((game) => DateUtils.isSameDay(game.start.toLocal(), day) &&
+            requested.any((league) => league.id == game.league.id) &&
+            (_leagueFilter == null || game.league.id == _leagueFilter))) {
+      return;
+    }
     final active = dayGames.map((game) => game.league.id).toSet();
     final empty = <String>{
       if (hideEmpty)
@@ -734,14 +744,22 @@ class _SportsScreenState extends State<SportsScreen> with RouteAware {
     final filtered = sportsLeagueById(filter ?? '');
     DateTime? next;
     if (games.isEmpty && filtered != null) {
-      next = await _service.nextGameStart(filtered, day);
+      if (!incomplete) {
+        try {
+          next = await _service.nextGameStart(filtered, day)
+              .timeout(const Duration(seconds: 4));
+        } catch (_) {
+          next = null;
+        }
+      }
       if (!mounted ||
           token != _loadToken ||
           viewer != _storage.viewerGeneration) {
         return;
       }
     }
-    final error = games.isEmpty ? _service.lastError : null;
+    final error = games.isNotEmpty ? null : _service.lastError ??
+        (incomplete ? tr('Some scores could not be loaded. Check the connection.') : null);
     final gamesSig = _gamesSig(games);
     // The 30 s poll: nothing new (no score, no clock) = no rebuild of the
     // whole page (it landed in the middle of remote steps).
@@ -4468,6 +4486,24 @@ class _SportsScreenState extends State<SportsScreen> with RouteAware {
             const SizedBox(height: 10),
             Text(_error ?? tr('No games on this day for your leagues'),
                 style: const TextStyle(color: Colors.white70, fontSize: 16)),
+            Wrap(alignment: WrapAlignment.center, children: [
+              TextButton.icon(
+                onPressed: () {
+                  _service.retryIfRefused();
+                  unawaited(_load());
+                },
+                icon: const Icon(Icons.refresh),
+                label: Text(tr('Retry')),
+              ),
+              if (_leagueFilter != null)
+                TextButton(onPressed: () {
+                  setState(() => _leagueFilter = null);
+                  unawaited(_load());
+                }, child: Text(tr('All'))),
+              if (!kAppStoreBinary)
+                TextButton.icon(onPressed: () => showFootballClips(context),
+                    icon: const Icon(Icons.sports_soccer), label: Text(footballLabel)),
+            ]),
             if (_error == null && _nextGame != null) ...[
               const SizedBox(height: 14),
               SportsChip(

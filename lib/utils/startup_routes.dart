@@ -98,7 +98,7 @@ class StartupRoutes {
           _leaveListener = AppLifecycleListener(onInactive: left, onHide: left);
         }
       }
-      homeInRoot = section == 'home' && portraitPhone;
+      homeInRoot = section == 'home' && (portraitPhone || preferences.topPill);
       _generated = true;
     }
     return [

@@ -1149,6 +1149,18 @@ class StorageService {
   Future<void> setLiveGroupSort(String value) =>
       _prefs.setString(AppConstants.keyLiveGroupSort, value);
 
+  /// Apply the new home layout once, retaining later viewer customisations.
+  Future<void> prepareMaherHome() async {
+    final key = _vk('maher_home_layout_v2');
+    if (_prefs.getBool(key) == true) return;
+    await setStartSection('home');
+    await setStartSectionPending(false);
+    await setMainTabs('pill');
+    await setHideHome(false);
+    if (getSportsMode()) await setSportsMode(false);
+    await _prefs.setBool(key, true);
+  }
+
   String? getStartSection() => _prefs.getString(AppConstants.keyStartSection);
   bool getStartSectionPending() =>
       _prefs.getBool(AppConstants.keyStartSectionPending) ?? false;

@@ -158,7 +158,7 @@ class MultiviewSports {
     final list = leagues(storage);
     if (list.isEmpty) return null;
     final games =
-        await SportsService.instance.gamesForDay(list, DateTime.now());
+        (await SportsService.instance.screenSchedule(list, DateTime.now())).$1;
     DateTime? next;
     for (final g in games) {
       if (g.state != GameState.pre) continue;
@@ -179,7 +179,7 @@ class MultiviewSports {
     final list = leagues(storage);
     if (list.isEmpty) return const [];
     final games = (await SportsService.instance
-            .gamesForDay(list, DateTime.now()))
+            .screenSchedule(list, DateTime.now())).$1
         .where((g) => !liveOnly || g.state == GameState.live)
         .toList()
       ..sort((a, b) => a.start.compareTo(b.start));
