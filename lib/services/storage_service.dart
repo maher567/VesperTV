@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/channel.dart';
+import '../models/sports.dart' show footballPriority;
 import '../models/playlist_profile.dart';
 import '../models/viewer_profile.dart';
 import '../models/profile_copy.dart';
@@ -1151,6 +1152,14 @@ class StorageService {
 
   /// Apply the new home layout once, retaining later viewer customisations.
   Future<void> prepareMaherHome() async {
+    final orderKey = _vk('maher_football_priority_v1');
+    if (_prefs.getBool(orderKey) != true) {
+      final leagues = getSportsLeagues();
+      if (leagues != null && leagues.isNotEmpty) {
+        await setSportsLeagues({...footballPriority, ...leagues}.toList());
+      }
+      await _prefs.setBool(orderKey, true);
+    }
     final key = _vk('maher_home_layout_v2');
     if (_prefs.getBool(key) == true) return;
     await setStartSection('home');

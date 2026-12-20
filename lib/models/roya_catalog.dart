@@ -10,6 +10,10 @@ class RoyaTitle {
 
 Uri royaVideo(int id) => Uri.https('roya.tv', '/videos/$id');
 
+// The provider marks the second season of Ya Ana Ya Heya as Plus.
+// Retain its metadata but keep subscription-only titles out of the free rows.
+Iterable<RoyaTitle> get freeRoyaSeries => royaSeries.where((t) => t.id != 2090);
+
 const royaSeries = [
   RoyaTitle(
     2090,

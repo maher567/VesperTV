@@ -40,27 +40,7 @@ Future<void> openFreeTitle(BuildContext context, FreeTitle title) async {
   }
 
   if (!episodes) return start(context, 0);
-  await Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      builder: (ctx) => Scaffold(
-        appBar: AppBar(
-          title: Text('$name · ${ar ? "الموسم الأول" : "Season 1"}'),
-        ),
-        body: SafeArea(
-          child: ListView.builder(
-            itemCount: title.videos.length,
-            itemBuilder: (context, i) => ListTile(
-              autofocus: i == 0,
-              leading: const Icon(Icons.play_circle_outline),
-              title: Text('${ar ? "الحلقة" : "Episode"} ${i + 1}'),
-              subtitle: Text(title.videos[i].label),
-              onTap: () => start(ctx, i),
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
+  await openArchiveEpisodes(context, title, name, start);
 }
 
 class FreeLibrary extends StatelessWidget {
@@ -70,7 +50,7 @@ class FreeLibrary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ar = L10n.code == 'ar';
-    final arabicTitles = (series ? royaSeries : royaMovies)
+    final arabicTitles = (series ? freeRoyaSeries : royaMovies)
         .where((t) => t.name.contains(query.trim()))
         .toList();
     final titles = (series ? freeSeries : freeMovies)

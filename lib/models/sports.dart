@@ -198,6 +198,13 @@ const List<SportsLeague> kSportsLeagues = [
       shortName: 'WNBA',
       logoUrl: 'https://a.espncdn.com/i/teamlogos/leagues/500/wnba.png'),
   SportsLeague(
+      id: 'ksa.1',
+      espnPath: 'soccer/ksa.1',
+      name: 'Saudi Pro League',
+      shortName: 'SPL',
+      logoUrl: 'https://a.espncdn.com/i/leaguelogos/soccer/500/2488.png',
+      soccer: true),
+  SportsLeague(
       id: 'usa.1',
       espnPath: 'soccer/usa.1',
       name: 'MLS',
@@ -249,18 +256,23 @@ const List<SportsLeague> kSportsLeagues = [
 ];
 
 /// Shown until the user picks their own set in Edit leagues.
+const footballPriority = [
+  'eng.1', 'esp.1', 'ita.1', 'ger.1', 'fra.1', 'ksa.1', 'usa.1',
+];
+
+int footballRank(String id) {
+  final rank = footballPriority.indexOf(id);
+  return rank < 0 ? footballPriority.length : rank;
+}
+
 const List<String> kDefaultSportsLeagueIds = [
+  ...footballPriority,
+  'uefa.champions',
   'nhl',
   'nfl',
   'cfl',
   'nba',
   'mlb',
-  'eng.1',
-  'esp.1',
-  'ger.1',
-  'ita.1',
-  'fra.1',
-  'uefa.champions',
 ];
 
 /// Extra leagues the user can add in the League manager (and remove again,

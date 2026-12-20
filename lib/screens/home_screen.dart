@@ -1441,7 +1441,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   _HomeRow _freeRow(bool series) => _HomeRow(
       series ? HomeRowKind.newShows : HomeRowKind.newMovies, _CardShape.wide, [
-        for (final t in (series ? royaSeries : royaMovies))
+        for (final t in (series ? freeRoyaSeries : royaMovies))
           _HomeItem(
             key: 'roya:${t.id}',
             title: t.name,

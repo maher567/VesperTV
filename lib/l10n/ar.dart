@@ -360,6 +360,8 @@ const Map<String, String> kAr = {
   "Finished events": "أحداث منتهية",
   "Updating schedule…": "جارٍ تحديث الجدول…",
   "Schedule unavailable": "الجدول غير متاح",
+  "Saudi Pro League": "الدوري السعودي للمحترفين",
+  "MLS": "الدوري الأمريكي",
   "Premier League": "الدوري الإنجليزي الممتاز",
   "Champions League": "دوري أبطال أوروبا",
   "LaLiga": "الدوري الإسباني",

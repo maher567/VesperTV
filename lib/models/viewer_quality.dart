@@ -8,20 +8,32 @@ String playerViewport(int height) {
   if (!preferredHeights.contains(height)) throw ArgumentError.value(height);
   return '''
 (() => {
- if(location.hostname !== 'roya.tv' || !location.pathname.startsWith('/videos/'))return -1;
- const stage = document.querySelector('.relative.flex.z-50 .w-full.flex-1.relative') ||
-   document.querySelector('iframe[src^="https://www.youtube.com/embed/"]');
- if(!stage)return -1;
+ if(window.top!==window || !['roya.tv','www.roya.tv'].includes(location.hostname) ||
+    !location.pathname.startsWith('/videos/'))return -1;
+ const video = document.querySelector('.pjscssed video, .aspect-video video, video');
+ const stage = video?.closest('.pjscssed, .aspect-video') ||
+   document.querySelector('iframe[src*="youtube.com/embed/"],iframe[src*="youtube-nocookie.com/embed/"]') ||
+   video?.parentElement || document.querySelector('.relative.flex.z-50 .w-full.flex-1.relative');
+ if(!stage || !document.body)return -1;
  if(!stage.hasAttribute('data-maher-player')){
+  document.querySelectorAll('[data-maher-player]').forEach(e=>e.removeAttribute('data-maher-player'));
   stage.setAttribute('data-maher-player','1');
-  stage.style.cssText += ';position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;background:black!important;z-index:2147483640!important;display:grid!important;align-content:center!important;';
-  document.documentElement.style.overflow='hidden';
-  document.body.style.overflow='hidden';
+  const css=document.createElement('style');
+  css.textContent='html,body{background:black!important;overflow:hidden!important}body *:not(:has([data-maher-player])):not([data-maher-player]):not([data-maher-player] *){visibility:hidden!important}[data-maher-player]{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;background:black!important;z-index:2147483640!important}';
+  if(!document.getElementById('maher-size')){
+   css.id='maher-size';
+   document.head.appendChild(css);
+  }
   window.dispatchEvent(new Event('resize'));
  }
  if(stage.tagName==='IFRAME')return -2;
+ if(video?.error)return -3;
+ if(video && video.paused && !video.ended && !video.dataset.maherStarted){
+  video.dataset.maherStarted='1';
+  video.play().catch(()=>{});
+ }
  const players=window.pljssglobal;
- if(!Array.isArray(players)||!players.length)return stage.querySelector('video')?-2:-1;
+ if(!Array.isArray(players)||!players.length)return -2;
  for(const p of players.slice().reverse()){
   try{
    if(p.api('vastnow'))return -2;
@@ -44,3 +56,20 @@ String playerViewport(int height) {
 })()
 ''';
 }
+
+// Run independently of Flutter's polling bridge while WebView2 is loading.
+String bootstrapPlayer(int height) =>
+    '''
+(() => {
+ if(window.top!==window)return;
+ const tick=()=>{
+  const state=${playerViewport(height).trim()};
+  if(state!==-1){
+   document.title='maher-player:'+state;
+   clearInterval(handle);
+  }
+ };
+ const handle=setInterval(tick,400);
+ setTimeout(()=>clearInterval(handle),45000);
+})();
+''';

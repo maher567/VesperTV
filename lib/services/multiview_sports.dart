@@ -135,7 +135,10 @@ class MultiviewSports {
         final t = tier(a.game).compareTo(tier(b.game));
         if (t != 0) return t;
         final r = rank(a.game.state).compareTo(rank(b.game.state));
-        return r != 0 ? r : a.game.start.compareTo(b.game.start);
+        if (r != 0) return r;
+        final league = footballRank(a.game.league.id)
+            .compareTo(footballRank(b.game.league.id));
+        return league != 0 ? league : a.game.start.compareTo(b.game.start);
       });
   }
 

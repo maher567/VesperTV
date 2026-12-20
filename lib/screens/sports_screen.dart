@@ -123,6 +123,8 @@ List<SportsGame> sportsGamesByLeague(
     ..sort((a, b) {
       final la = a.$2.league.id, lb = b.$2.league.id;
       if (la != lb) {
+        final priority = footballRank(la).compareTo(footballRank(lb));
+        if (priority != 0) return priority;
         if (soonestFirst) {
           final t = first[la]!.compareTo(first[lb]!);
           if (t != 0) return t;
@@ -1215,9 +1217,10 @@ class _SportsScreenState extends State<SportsScreen> with RouteAware {
 
   SportsGame? _defaultHero(List<SportsGame> games) {
     if (games.isEmpty) return null;
-    return games.where((g) => g.state == GameState.live).firstOrNull ??
-        games.where((g) => g.state == GameState.pre).firstOrNull ??
-        games.first;
+    final ordered = _byLeague(games, soonestFirst: true);
+    return ordered.where((g) => g.state == GameState.live).firstOrNull ??
+        ordered.where((g) => g.state == GameState.pre).firstOrNull ??
+        ordered.first;
   }
 
   /// [sportsGamesByLeague] in the user's league order.

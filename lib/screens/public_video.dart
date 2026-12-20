@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 
@@ -87,11 +88,14 @@ class _VideoPageState extends State<_VideoPage> {
       final result = value is num
           ? value.toInt()
           : int.tryParse(value.toString());
-      if (result == null || result == -1) {
-        if (applied != null) setState(() => applied = null);
+      if (result == -3) {
+        finish(seq, true);
         return;
       }
-      if (applied != result || waiting) {
+      if (result == null || result == -1) {
+        return;
+      }
+      if (applied != result || waiting || failed) {
         applied = result;
         finish(seq, false);
       }
@@ -137,8 +141,13 @@ class _VideoPageState extends State<_VideoPage> {
     web = null;
     applied = null;
     timer?.cancel();
-    timer = Timer(const Duration(seconds: 20), () {
-      if (mounted && waiting) setState(() => slow = true);
+    timer = Timer(const Duration(seconds: 35), () {
+      if (mounted && waiting && seq == attempt) {
+        setState(() {
+          slow = true;
+          waiting = false;
+        });
+      }
     });
     try {
       if (!widget.archive) {
@@ -324,6 +333,26 @@ class _VideoPageState extends State<_VideoPage> {
                       child: Opacity(
                         opacity: masked ? 0.01 : 1,
                         child: InAppWebView(
+                          initialUserScripts: widget.archive
+                              ? null
+                              : UnmodifiableListView([
+                                  UserScript(
+                                    source: bootstrapPlayer(height),
+                                    injectionTime: UserScriptInjectionTime
+                                        .AT_DOCUMENT_START,
+                                  ),
+                                ]),
+                          onTitleChanged: (_, title) {
+                            if (widget.archive ||
+                                !mounted ||
+                                seq != attempt ||
+                                !(title ?? '').startsWith('maher-player:'))
+                              return;
+                            final status = int.tryParse(title!.split(':').last);
+                            if (status == null || status == -1) return;
+                            if (status != -3) applied = status;
+                            finish(seq, status == -3);
+                          },
                           onWebViewCreated: (controller) {
                             web = controller;
                             if (!widget.archive) {
@@ -343,6 +372,8 @@ class _VideoPageState extends State<_VideoPage> {
                               ? null
                               : URLRequest(url: WebUri(widget.uri.toString())),
                           initialSettings: InAppWebViewSettings(
+                            javaScriptEnabled: true,
+                            domStorageEnabled: true,
                             mediaPlaybackRequiresUserGesture: false,
                             allowsInlineMediaPlayback: true,
                             allowFileAccess: false,
@@ -382,10 +413,12 @@ class _VideoPageState extends State<_VideoPage> {
                             if (!failed) finish(seq, false);
                           },
                           onReceivedHttpError: (_, req, res) {
-                            if (req.isForMainFrame == true) finish(seq, true);
+                            if (req.isForMainFrame == true && applied == null)
+                              finish(seq, true);
                           },
                           onReceivedError: (_, req, err) {
-                            if (req.isForMainFrame == true) finish(seq, true);
+                            if (req.isForMainFrame == true && applied == null)
+                              finish(seq, true);
                           },
                         ),
                       ),
@@ -395,9 +428,13 @@ class _VideoPageState extends State<_VideoPage> {
                         color: Colors.black,
                         child: Center(
                           child: Text(
-                            ar
-                                ? 'جارٍ تجهيز المشغّل · رؤيا'
-                                : 'Loading player · Roya TV',
+                            failed || slow
+                                ? (ar
+                                      ? 'تعذّر بدء الفيديو. تحقّق من الاتصال ثم أعد المحاولة.'
+                                      : 'Video unavailable. Check your connection and retry.')
+                                : (ar
+                                      ? 'جارٍ تجهيز المشغّل…'
+                                      : 'Loading player…'),
                             style: const TextStyle(color: Colors.white),
                           ),
                         ),
