@@ -23,6 +23,8 @@ import 'package:provider/provider.dart';
 
 import '../l10n/l10n.dart';
 import '../models/free_catalog.dart';
+import '../models/roya_catalog.dart';
+import 'roya_library.dart';
 import '../utils/app_store.dart';
 import 'free_library.dart';
 import '../models/archive_models.dart';
@@ -1438,6 +1440,14 @@ class _HomeScreenState extends State<HomeScreen> {
 
   _HomeRow _freeRow(bool series) => _HomeRow(
       series ? HomeRowKind.newShows : HomeRowKind.newMovies, _CardShape.poster, [
+        for (final t in (series ? royaSeries : royaMovies))
+          _HomeItem(
+            key: 'roya:${t.id}',
+            title: t.name,
+            subtitle: 'رؤيا · Roya TV',
+            imageUrl: t.cover,
+            open: (ctx) => openRoyaTitle(ctx, t),
+          ),
         for (final t in (series ? freeSeries : freeMovies))
           _HomeItem(
             key: 'free:${t.videos.first.item}',

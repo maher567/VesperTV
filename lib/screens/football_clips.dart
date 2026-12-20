@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n/l10n.dart';
 import '../models/football_clip.dart';
 import '../models/sports.dart';
 import '../services/sports_db_source.dart';
 import 'youtube_playback.dart';
+import 'roya_library.dart';
 
 String get footballLabel =>
     L10n.code == 'ar' ? 'ملخصات كرة القدم' : 'Football highlights';
@@ -87,6 +89,15 @@ class _FootballClipsState extends State<FootballClips> {
                 ),
               ],
             ),
+            TextButton.icon(
+              icon: const Icon(Icons.video_library),
+              label: Text(
+                ar
+                    ? 'ملخصات كأس الأردن للناشئين 2026 · رؤيا'
+                    : 'Jordan youth cup 2026 · Roya',
+              ),
+              onPressed: () => openRoyaHighlights(context),
+            ),
             const Text('TheSportsDB · YouTube'),
             Expanded(
               child: FutureBuilder<List<FootballClip>>(
@@ -144,7 +155,31 @@ class _FootballClipsState extends State<FootballClips> {
                             ),
                             title: Text(clip.title),
                             subtitle: Text(clip.league),
-                            trailing: const Icon(Icons.play_circle),
+                            trailing: IconButton(
+                              icon: const Icon(Icons.open_in_new),
+                              tooltip: ar ? 'فتح في يوتيوب' : 'Open on YouTube',
+                              onPressed: () async {
+                                try {
+                                  if (await launchUrl(
+                                    Uri.https('www.youtube.com', '/watch', {
+                                      'v': clip.video,
+                                    }),
+                                    mode: LaunchMode.externalApplication,
+                                  ))
+                                    return;
+                                } catch (_) {}
+                                if (context.mounted)
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        ar
+                                            ? 'تعذر فتح يوتيوب'
+                                            : 'Could not open YouTube',
+                                      ),
+                                    ),
+                                  );
+                              },
+                            ),
                             onTap: () => playYouTubeVideo(
                               context,
                               clip.video,

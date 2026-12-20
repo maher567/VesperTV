@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import '../l10n/l10n.dart';
 import '../models/channel.dart';
 import '../models/free_catalog.dart';
+import '../models/roya_catalog.dart';
+import 'roya_library.dart';
+import 'public_video.dart';
 import '../widgets/game_highlights_sheet.dart' show playTransientChannels;
 
 String freeHeading(bool series) => L10n.code == 'ar'
@@ -28,7 +31,12 @@ Future<void> openFreeTitle(BuildContext context, FreeTitle title) async {
       onDemand: true,
       transientPlayback: true,
     );
-    await playTransientChannels(ctx, [channel], 0);
+    await openPublicVideo(
+      ctx,
+      channel.name,
+      Uri.parse(video.url),
+      native: () => playTransientChannels(ctx, [channel], 0),
+    );
   }
 
   if (!episodes) return start(context, 0);
@@ -62,6 +70,9 @@ class FreeLibrary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ar = L10n.code == 'ar';
+    final arabicTitles = (series ? royaSeries : royaMovies)
+        .where((t) => t.name.contains(query.trim()))
+        .toList();
     final titles = (series ? freeSeries : freeMovies)
         .where(
           (t) => '${t.en} ${t.ar}'.toLowerCase().contains(
@@ -77,13 +88,42 @@ class FreeLibrary extends StatelessWidget {
           style: Theme.of(context).textTheme.headlineSmall,
         ),
         const SizedBox(height: 6),
-        Text(
-          ar
-              ? 'كلاسيكيات من Internet Archive • بلغة العمل الأصلية'
-              : 'Internet Archive classics • Original language',
-        ),
+        if (arabicTitles.isNotEmpty) ...[
+          Text(
+            ar
+                ? 'أعمال عربية · المشاهدة عبر موقع رؤيا الرسمي'
+                : 'Arabic titles · Watch via Roya TV',
+          ),
+          for (final t in arabicTitles)
+            Card(
+              child: ListTile(
+                title: Text(t.name),
+                subtitle: Text(ar ? 'رؤيا' : 'Roya TV'),
+                leading: Image.network(
+                  t.cover,
+                  width: 74,
+                  height: 54,
+                  cacheWidth: 148,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => const Icon(Icons.local_movies),
+                ),
+                trailing: Icon(
+                  series ? Icons.chevron_right : Icons.play_circle_outline,
+                ),
+                onTap: () => openRoyaTitle(context, t),
+              ),
+            ),
+          const SizedBox(height: 18),
+        ],
+        if (titles.isNotEmpty)
+          Text(
+            ar
+                ? 'كلاسيكيات من Internet Archive • بلغة العمل الأصلية'
+                : 'Internet Archive classics • Original language',
+          ),
         const SizedBox(height: 14),
-        if (titles.isEmpty) Text(ar ? 'لا توجد نتائج' : 'No results'),
+        if (titles.isEmpty && arabicTitles.isEmpty)
+          Text(ar ? 'لا توجد نتائج' : 'No results'),
         for (final t in titles)
           Card(
             child: ListTile(
