@@ -9,6 +9,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../models/shahid_catalog.dart';
+import '../models/shahid_playback.dart';
+import 'public_video.dart';
 
 Future<void> playShahid(
   BuildContext context,
@@ -44,7 +46,7 @@ Future<void> playShahid(
             ),
           ],
         ),
-        body: _PublisherEmbed(series.player(index)),
+        body: _ShahidSession(series, index),
       ),
     ),
   );
@@ -110,20 +112,175 @@ Future<void> playBtolat(BuildContext context, Uri page) async {
   );
 }
 
+class _ShahidSession extends StatefulWidget {
+  const _ShahidSession(this.series, this.index);
+  final ShahidSeries series;
+  final int index;
+  @override
+  State<_ShahidSession> createState() => _ShahidSessionState();
+}
+
+class _ShahidSessionState extends State<_ShahidSession> {
+  int attempt = 0;
+  bool direct = false;
+  bool blocked = false;
+  void retry({bool withoutProxy = false}) {
+    setState(() {
+      attempt++;
+      direct = withoutProxy;
+      blocked = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final series = widget.series;
+    final index = widget.index;
+    final current = attempt;
+    if (!blocked)
+      return _PublisherEmbed(
+        series.player(index),
+        key: ValueKey(current),
+        direct: direct,
+        onNetworkDenied: () {
+          if (mounted && current == attempt) setState(() => blocked = true);
+        },
+      );
+    final alternative = royaAlternative(series, index);
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 580),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.wifi_off_rounded, size: 48),
+              const SizedBox(height: 18),
+              Text(
+                'رفض شاهد تشغيل الحلقة على هذا الاتصال',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'صنّف شاهد الاتصال على أنه VPN أو بروكسي. إذا كنت تستخدم أحدهما فأوقفه ثم أعد المحاولة. قد يحدث ذلك أيضًا على شبكة عادية. جرّب نقطة اتصال الهاتف إن أمكن.',
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 18),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  if (alternative != null)
+                    FilledButton.icon(
+                      onPressed: () => openPublicVideo(
+                        context,
+                        '${series.name} · الحلقة ${index + 1}',
+                        alternative,
+                      ),
+                      icon: const Icon(Icons.play_arrow),
+                      label: const Text('تشغيل الحلقة من رؤيا'),
+                    ),
+                  FilledButton.icon(
+                    onPressed: () => retry(withoutProxy: direct),
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('إعادة المحاولة'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => Navigator.push<void>(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => Scaffold(
+                          appBar: AppBar(
+                            title: const Text('البحث عن الحلقة على يوتيوب'),
+                          ),
+                          body: _PublisherEmbed(episodeSearch(series, index)),
+                        ),
+                      ),
+                    ),
+                    icon: const Icon(Icons.search),
+                    label: const Text('البحث في يوتيوب داخل التطبيق'),
+                  ),
+                ],
+              ),
+              if (Platform.isWindows && !direct) ...[
+                const Divider(height: 32),
+                const Text(
+                  'إذا كنت تستخدم بروكسي ويندوز، يمكنك الاتصال بشاهد مباشرة لهذه الحلقة فقط. سيرى الموقع عنوان اتصالك المباشر. لا يغيّر هذا إعدادات ويندوز ولا يوقف VPN.',
+                  textAlign: TextAlign.center,
+                ),
+                TextButton(
+                  onPressed: () => retry(withoutProxy: true),
+                  child: const Text('تجربة اتصال مباشر دون بروكسي ويندوز'),
+                ),
+              ],
+              if (direct)
+                TextButton(
+                  onPressed: () => retry(),
+                  child: const Text('العودة لاتصال النظام'),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _PublisherEmbed extends StatefulWidget {
-  const _PublisherEmbed(this.uri);
+  const _PublisherEmbed(
+    this.uri, {
+    super.key,
+    this.direct = false,
+    this.onNetworkDenied,
+  });
+  final bool direct;
+  final VoidCallback? onNetworkDenied;
   final Uri uri;
   @override
   State<_PublisherEmbed> createState() => _EmbedState();
 }
 
 class _EmbedState extends State<_PublisherEmbed> {
-  static Future<WebViewEnvironment>? environment;
-  static Future<WebViewEnvironment> create() async {
+  static final environments = <bool, Future<WebViewEnvironment>>{};
+  Timer? probe;
+  int generation = 0;
+  void checkPlayer(InAppWebViewController controller) {
+    probe?.cancel();
+    final seq = ++generation;
+    Future<void> check() async {
+      if (!mounted || seq != generation || failed) return;
+      try {
+        final status = await controller.evaluateJavascript(source: shahidProbe);
+        if (!mounted || seq != generation || failed) return;
+        if (status == 'network') {
+          widget.onNetworkDenied?.call();
+          return;
+        }
+        if (status == 'playing') {
+          timeout?.cancel();
+          if (loading) setState(() => loading = false);
+          return;
+        }
+        if (status == 'other') return;
+      } catch (_) {
+        /* The provider may still be navigating. */
+      }
+      if (mounted && seq == generation && !failed)
+        probe = Timer(const Duration(seconds: 2), check);
+    }
+
+    unawaited(check());
+  }
+
+  static Future<WebViewEnvironment> create(bool direct) async {
     final dir = await getApplicationSupportDirectory();
     return WebViewEnvironment.create(
       settings: WebViewEnvironmentSettings(
-        userDataFolder: '${dir.path}/PublisherWebView',
+        additionalBrowserArguments: direct ? '--no-proxy-server' : null,
+        userDataFolder: '${dir.path}/PublisherWebView${direct ? "Direct" : ""}',
       ),
     );
   }
@@ -139,13 +296,21 @@ class _EmbedState extends State<_PublisherEmbed> {
   void arm() {
     timeout?.cancel();
     timeout = Timer(const Duration(seconds: 35), () {
-      if (mounted && loading) setState(() => failed = true);
+      if (mounted && loading)
+        setState(() {
+          if (widget.onNetworkDenied == null)
+            failed = true;
+          else
+            loading =
+                false; // keep sign-in, consent and manual controls accessible.
+        });
     });
   }
 
   @override
   void dispose() {
     timeout?.cancel();
+    probe?.cancel();
     super.dispose();
   }
 
@@ -153,13 +318,15 @@ class _EmbedState extends State<_PublisherEmbed> {
   bool loading = true;
   @override
   Widget build(BuildContext context) => FutureBuilder<WebViewEnvironment>(
-    future: Platform.isWindows ? (environment ??= create()) : null,
+    future: Platform.isWindows
+        ? (environments[widget.direct] ??= create(widget.direct))
+        : null,
     builder: (context, snapshot) {
       if (snapshot.hasError || failed)
         return Center(
           child: FilledButton.icon(
             onPressed: () {
-              if (snapshot.hasError) environment = null;
+              if (snapshot.hasError) environments.remove(widget.direct);
               setState(() {
                 loading = true;
                 failed = false;
@@ -200,7 +367,18 @@ class _EmbedState extends State<_PublisherEmbed> {
               allowContentAccess: false,
               allowsInlineMediaPlayback: true,
             ),
+            onLoadStart: (controller, url) {
+              if (widget.onNetworkDenied != null) {
+                generation++;
+                probe?.cancel();
+              }
+            },
             onLoadStop: (controller, url) async {
+              if (widget.onNetworkDenied != null &&
+                  url?.host == 'shahid.mbc.net') {
+                checkPlayer(controller);
+                return;
+              }
               if (clip) {
                 if (url?.scheme == 'about') return;
                 try {
