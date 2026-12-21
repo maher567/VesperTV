@@ -1,3 +1,4 @@
+import '../widgets/maher_showcase.dart';
 import 'music/music_screen.dart' show openMusic;
 import '../widgets/frost_glass.dart';
 import '../widgets/baked_backdrop.dart';
@@ -2581,6 +2582,7 @@ class _HomeScreenState extends State<HomeScreen> {
         .where((r) => r.kind == HomeRowKind.newShows && r.items.isNotEmpty)
         .firstOrNull;
     final spotOn = !phone && _spotlightOn;
+    final showSeries = !kAppStoreBinary && !context.read<AppPreferences>().hideShows;
     // Bigger than the Media Hub's: it IS the top of Home while it's up
     // (owner's 1085 photo: "needs to be bigger and take over the score
     // behind it").
@@ -2835,7 +2837,11 @@ class _HomeScreenState extends State<HomeScreen> {
                                                       valueListenable:
                                                           _focusTick,
                                                       builder: (_, __, ___) =>
-                                                          _Hero(
+                                                          showSeries && !mini && _row == 0
+                                                              ? Padding(
+                                                                  padding: const EdgeInsets.symmetric(horizontal: _sidePad),
+                                                                  child: MaherShowcase.series(context, hero))
+                                                              : _Hero(
                                                               item: _focused,
                                                               scheme: scheme,
                                                               slim: hero <
@@ -2892,6 +2898,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                     // A phone: What's New on Home is the
                                     // first thing in the page and scrolls
                                     // away with it (owner, 2026-12-01).
+                                    if (phone && showSeries && !_spotlightOn)
+                                      MaherShowcase.series(context, 180),
                                     if (phone && _spotlightOn)
                                       _phoneSpotlight(size.width, pad),
                                     for (var r = 0; r < _rows.length; r++)

@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import '../widgets/episode_captions.dart';
+import '../widgets/maher_brand.dart';
+
 import 'dart:io';
 import 'dart:collection';
 import 'dart:async';
@@ -32,6 +35,7 @@ Future<void> playShahid(
 
   if (!Platform.isWindows && !Platform.isAndroid && !Platform.isIOS)
     return external(context);
+  InAppWebViewController? currentWeb;
   await Navigator.push<void>(
     context,
     MaterialPageRoute(
@@ -39,6 +43,7 @@ Future<void> playShahid(
         appBar: AppBar(
           title: Text('${series.name} · الحلقة ${index + 1}'),
           actions: [
+            CaptionButton(() => currentWeb),
             TextButton.icon(
               onPressed: () => external(ctx),
               icon: const Icon(Icons.open_in_new),
@@ -46,7 +51,7 @@ Future<void> playShahid(
             ),
           ],
         ),
-        body: _ShahidSession(series, index),
+        body: _ShahidSession(series, index, (web) => currentWeb = web),
       ),
     ),
   );
@@ -113,7 +118,8 @@ Future<void> playBtolat(BuildContext context, Uri page) async {
 }
 
 class _ShahidSession extends StatefulWidget {
-  const _ShahidSession(this.series, this.index);
+  const _ShahidSession(this.series, this.index, this.bind);
+  final void Function(InAppWebViewController?) bind;
   final ShahidSeries series;
   final int index;
   @override
@@ -142,8 +148,12 @@ class _ShahidSessionState extends State<_ShahidSession> {
         series.player(index),
         key: ValueKey(current),
         direct: direct,
+        bind: widget.bind,
         onNetworkDenied: () {
-          if (mounted && current == attempt) setState(() => blocked = true);
+          if (mounted && current == attempt) {
+            widget.bind(null);
+            setState(() => blocked = true);
+          }
         },
       );
     final alternative = royaAlternative(series, index);
@@ -235,7 +245,9 @@ class _PublisherEmbed extends StatefulWidget {
     super.key,
     this.direct = false,
     this.onNetworkDenied,
+    this.bind,
   });
+  final void Function(InAppWebViewController?)? bind;
   final bool direct;
   final VoidCallback? onNetworkDenied;
   final Uri uri;
@@ -344,6 +356,7 @@ class _EmbedState extends State<_PublisherEmbed> {
         children: [
           InAppWebView(
             webViewEnvironment: snapshot.data,
+            onWebViewCreated: (web) => widget.bind?.call(web),
             initialUrlRequest: URLRequest(url: WebUri(widget.uri.toString())),
             initialUserScripts: clip
                 ? UnmodifiableListView([
@@ -403,6 +416,7 @@ class _EmbedState extends State<_PublisherEmbed> {
                 setState(() => failed = true);
             },
           ),
+          if (clip || widget.uri.host == 'shahid.mbc.net') const MaherCorner(),
           if (loading)
             const Align(
               alignment: Alignment.topCenter,

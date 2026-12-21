@@ -1,3 +1,4 @@
+import '../widgets/maher_brand.dart';
 import '../utils/poster_look.dart';
 import '../utils/title_search.dart';
 import '../utils/typing_pause.dart';
@@ -6421,6 +6422,7 @@ class _TvHomeScreenState extends State<TvHomeScreen>
       'hub' => prefs.hideArchive
           ? null
           : (icon: Icons.local_movies_outlined, label: tr('Media Hub')),
+      'kids' => (icon: Icons.child_care_rounded, label: L10n.code == 'ar' ? 'الأطفال' : 'Kids'),
       'quran' => (icon: Icons.menu_book_rounded, label: 'القرآن الكريم'),
       'music' => prefs.musicTabHidden
           ? null
@@ -6530,6 +6532,8 @@ class _TvHomeScreenState extends State<TvHomeScreen>
         go(_openOnDemand);
       case 'hub':
         go(_openMediaHub);
+      case 'kids':
+        go(_openKids);
       case 'quran':
         go(_openQuran);
       case 'music':
@@ -9559,6 +9563,7 @@ class _TvHomeScreenState extends State<TvHomeScreen>
     'hub',
     'music',
     'quran',
+    'kids',
     'sports'
   };
 
@@ -9578,6 +9583,8 @@ class _TvHomeScreenState extends State<TvHomeScreen>
         _phoneShowTab('TV');
       case 'hub':
         _openMediaHub();
+      case 'kids':
+        _openKids();
       case 'quran':
         _openQuran();
       case 'music':
@@ -9730,6 +9737,13 @@ class _TvHomeScreenState extends State<TvHomeScreen>
     _returnToTv = true;
     _parkLiveChannel(resumeOnReturn: true);
     unawaited(openNews(context));
+  }
+
+  void _openKids() {
+    _returnToTv = true;
+    _parkLiveChannel(resumeOnReturn: true);
+    unawaited(Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (_) => const KidsLobby())));
   }
 
   void _openQuran() {

@@ -145,6 +145,7 @@ import 'utils/tv_theme.dart';
 import 'widgets/desktop_live_resume_hint.dart';
 import 'widgets/live_resume_hint.dart';
 import 'widgets/splash_stars.dart';
+import 'widgets/maher_brand.dart';
 import 'l10n/l10n.dart';
 import 'services/archive_service.dart';
 import 'services/hub_iptv_sources.dart';
@@ -947,11 +948,8 @@ class _NoxIptvAppState extends State<NoxIptvApp>
   final String _splashStatus = tr('Starting...');
   String? _bootstrapError;
 
-  /// Drives the cold-start splash's "firing up" pulse (logo breathing
-  /// scale + glow) — purely cosmetic, tied to however long [_bootstrap]
-  /// actually takes rather than padding out a fixed extra delay. Most
-  /// launches only see this for a moment; it just looks intentional
-  /// instead of a bare spinner for however long that moment is.
+  // Bootstrap runs alongside the four visible seconds on the welcome screen.
+  final _welcomeShown = Completer<void>();
   late final AnimationController _splashController = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1400),
@@ -960,6 +958,11 @@ class _NoxIptvAppState extends State<NoxIptvApp>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Future<void>.delayed(const Duration(seconds: 4), () {
+        if (!_welcomeShown.isCompleted) _welcomeShown.complete();
+      });
+    });
     HardwareKeyboard.instance.addHandler(_onGuideKey);
     HardwareKeyboard.instance.addHandler(_onVoiceKey);
     // Remote buttons: the viewer's own button actions (Settings > Backup &
@@ -2119,6 +2122,8 @@ class _NoxIptvAppState extends State<NoxIptvApp>
       // Music only: V-Musik needs no playlist.
       // A setup walkthrough the app closed in the middle of: it opens again
       // on its page, no question first.
+      await _welcomeShown.future;
+      if (!mounted) return;
       final launch = WalkthroughScreen.launchChoice(
           hasProgress: WalkthroughScreen.hasProgress(_storage),
           hasPlaylists: _playlistManager.profiles.isNotEmpty,
@@ -3032,76 +3037,14 @@ class _NoxIptvAppState extends State<NoxIptvApp>
             fit: StackFit.expand,
             children: [
               const SplashStars(),
-              Center(
-                child: AnimatedBuilder(
-                  animation: _splashController,
-                  builder: (context, child) {
-                    // 0..1..0 over the controller's duration — eased so the
-                    // pulse breathes rather than bouncing linearly.
-                    final t =
-                        Curves.easeInOut.transform(_splashController.value);
-                    final scale = 0.94 + (t * 0.12); // 0.94 .. 1.06
-                    final glow = 0.25 + (t * 0.45); // 0.25 .. 0.70
-                    return Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            boxShadow: GlassBlur.shadows([
-                              BoxShadow(
-                                color: const Color(0xFFF0C75E)
-                                    .withValues(alpha: glow),
-                                blurRadius: 40,
-                                spreadRadius: 6,
-                              ),
-                            ]),
-                          ),
-                          child: Transform.scale(
-                            scale: scale,
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(28),
-                              child: Image.asset(
-                                'assets/icon/icon_flat.png',
-                                width: 120,
-                                height: 120,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 24),
-                        ShaderMask(
-                          blendMode: BlendMode.srcIn,
-                          shaderCallback: (bounds) => const LinearGradient(
-                            colors: [Color(0xFFF0C75E), Color(0xFFC9781A)],
-                          ).createShader(bounds),
-                          child: const Text(
-                            kAppDisplayName,
-                            style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 28,
-                                fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        // A small kind word on every cold start (owner's
-                        // wish), a different one each launch.
-                        Text(SplashGreeting.text,
-                            style: const TextStyle(
-                                color: Color(0xFFF0C75E),
-                                fontSize: 16,
-                                fontStyle: FontStyle.italic)),
-                        const SizedBox(height: 20),
-                        ValueListenableBuilder<String?>(
-                          valueListenable: PlaylistSession.startupNote,
-                          builder: (context, note, _) => Text(
-                              note ?? _splashStatus,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(color: Colors.white70)),
-                        ),
-                      ],
-                    );
-                  },
+              MaherWelcome(
+                pulse: _splashController,
+                greeting: SplashGreeting.text,
+                status: ValueListenableBuilder<String?>(
+                  valueListenable: PlaylistSession.startupNote,
+                  builder: (context, note, _) => Text(note ?? _splashStatus,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.white70)),
                 ),
               ),
             ],

@@ -1,3 +1,4 @@
+import '../widgets/maher_brand.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -2541,6 +2542,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                                 switchButtonFocusNode: _switchButtonFocus,
                               ),
                             ),
+                            if (!inPip) const MaherCorner(),
                             if (!inPip)
                               Positioned(
                                 top: 56,

@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import '../widgets/maher_brand.dart';
+import '../widgets/episode_captions.dart';
 import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
@@ -285,6 +287,7 @@ class _VideoPageState extends State<_VideoPage> {
       appBar: AppBar(
         title: Text(widget.title),
         actions: [
+          CaptionButton(() => web),
           if (!widget.archive)
             PopupMenuButton<int>(
               tooltip: ar ? 'دقة المشاهدة' : 'Playback quality',
@@ -526,6 +529,7 @@ class _VideoPageState extends State<_VideoPage> {
                         ),
                       ),
                     ),
+                    if (!masked) MaherCorner(roya: widget.uri.host == 'roya.tv'),
                     if (masked)
                       ColoredBox(
                         color: Colors.black,

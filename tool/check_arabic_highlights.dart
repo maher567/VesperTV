@@ -14,6 +14,7 @@ void main() {
       'seriesQuick',
       'moviesQuick',
       'quran',
+      'kids',
     ];
     final order = maherTabs(ids, rtl: rtl);
     final middle = order.indexOf('Home');

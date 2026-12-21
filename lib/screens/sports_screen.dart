@@ -1,3 +1,4 @@
+import '../widgets/maher_showcase.dart';
 import '../services/arabic_highlights.dart';
 import '../widgets/glass_menu.dart';
 import '../widgets/baked_backdrop.dart';
@@ -2793,6 +2794,11 @@ class _SportsScreenState extends State<SportsScreen> with RouteAware {
             );
           },
         );
+    Widget featured() => MaherShowcase.sports(_games,
+        (game) => game.state == GameState.post
+            ? showGameHighlights(context, game) : _openGame(game),
+        () => showFootballClips(context),
+        (MediaQuery.sizeOf(context).height * .22).clamp(104.0, 248.0));
     final header = [
       _buildLeagueBar(mode: mode),
       const SizedBox(height: 8),
@@ -2800,7 +2806,10 @@ class _SportsScreenState extends State<SportsScreen> with RouteAware {
       // 2026-11-13: the day strip + tools took two rows in Cards too).
       _buildModeTools(),
       const SizedBox(height: 4),
-      if (hasHero && !_guideHidesHero(preview, channelOnly)) heroWidget(),
+      if (!mode && preview == null && !channelOnly && !_guideLayout &&
+          (_touch || MediaQuery.sizeOf(context).height >= 540))
+        featured()
+      else if (hasHero && !_guideHidesHero(preview, channelOnly)) heroWidget(),
     ];
     // Back while moving a league chip = "done", not leave Sports; Back while
     // the hero plays stops it first.
@@ -2891,7 +2900,9 @@ class _SportsScreenState extends State<SportsScreen> with RouteAware {
                         },
                   child: mode
                       ? _buildSportsMode(header.first,
-                          hasHero ? heroWidget : null, sections, preview,
+                          preview == null && !channelOnly && !_guideLayout
+                              ? ({double? playingHeight, _HeroPart? part}) => featured()
+                              : hasHero ? heroWidget : null, sections, preview,
                           channelOnly: channelOnly)
                       : _touch
                           // Phones: the bars and hero left the game rows a

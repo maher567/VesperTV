@@ -1,3 +1,4 @@
+import '../widgets/maher_brand.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
@@ -229,6 +230,7 @@ class _YouTubePlayerScreenState extends State<YouTubePlayerScreen>
                                                                   _execute =
                                                                       execute,
                                                           onEvent: _event)))))),
+                              const MaherCorner(),
                               if (widget.mediaFileInfo case final info?)
                                 MediaFileInfoOverlay(
                                     info: info, requests: _fileInfoRequests),

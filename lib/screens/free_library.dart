@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import '../widgets/maher_showcase.dart';
 import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
@@ -67,6 +68,10 @@ class FreeLibrary extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 120),
       children: [
+        if (series && query.trim().isEmpty) ...[
+          MaherShowcase.series(context,(MediaQuery.sizeOf(context).height*.33).clamp(170.0,430.0)),
+          const SizedBox(height:18),
+        ],
         Text(
           freeHeading(series),
           style: Theme.of(context).textTheme.headlineSmall,
