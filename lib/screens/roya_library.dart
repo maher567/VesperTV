@@ -7,12 +7,11 @@ import 'package:html/parser.dart' as html;
 import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../models/episode_details.dart';
 import '../models/free_catalog.dart';
 
-import 'package:file_selector/file_selector.dart';
+import '../widgets/public_download_dialog.dart';
 
 import '../models/roya_catalog.dart';
 import '../services/storage_service.dart';
@@ -134,40 +133,7 @@ class _EpisodesState extends State<_Episodes> {
       if (archive != null) {
         final uri = Uri.parse(archive.url)
             .replace(queryParameters: {'download': '1'});
-        if (!Platform.isWindows) {
-          if (!await launchUrl(uri, mode: LaunchMode.externalApplication))
-            throw const HttpException('Download');
-          return;
-        }
-        final destination = await getSaveLocation(suggestedName: archive.file);
-        if (destination == null) return;
-        final response = await client
-            .send(http.Request('GET', uri))
-            .timeout(const Duration(seconds: 35));
-        if (response.statusCode != 200 ||
-            (response.headers['content-type'] ?? '').contains('text/')) {
-          throw const HttpException('Download unavailable');
-        }
-        final partial = File(
-          '${destination.path}.${DateTime.now().microsecondsSinceEpoch}.part',
-        );
-        try {
-          await response.stream
-              .timeout(const Duration(seconds: 60))
-              .pipe(partial.openWrite());
-          final bytes = await partial.length();
-          if (bytes == 0 ||
-              (response.contentLength != null &&
-                  bytes != response.contentLength))
-            throw const HttpException('Incomplete file');
-          await partial.rename(destination.path);
-        } finally {
-          if (await partial.exists()) await partial.delete();
-        }
-        if (mounted)
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('تم حفظ الحلقة في ${destination.path}')),
-          );
+        await downloadVideo(context, uri, archive.file);
         return;
       }
       final page = royaVideo(id);
@@ -187,8 +153,8 @@ class _EpisodesState extends State<_Episodes> {
             !url.path.toLowerCase().endsWith('.mp4'))
           continue;
         if (!mounted) return;
-        if (await launchUrl(url, mode: LaunchMode.externalApplication)) return;
-        throw const HttpException('Download failed');
+        await downloadVideo(context, url, 'roya-$id.mp4');
+        return;
       }
     } catch (_) {
       message = 'تعذّر تنزيل الحلقة. تحقّق من الاتصال ومساحة الحفظ.';
@@ -325,7 +291,11 @@ class _EpisodesState extends State<_Episodes> {
                       dimension: 20,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Icon(Icons.download_outlined),
+                  : Icon(
+                      archive == null
+                          ? Icons.cloud_queue
+                          : Icons.download_outlined,
+                    ),
             ),
           ),
         ],

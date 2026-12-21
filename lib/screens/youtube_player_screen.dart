@@ -20,6 +20,7 @@ class YouTubePlayerScreen extends StatefulWidget {
       required this.title,
       this.viewBuilder,
       this.openExternal,
+      this.autoExternal = true,
       this.television,
       this.mediaFileInfo});
   final MediaFileInfo? mediaFileInfo;
@@ -27,6 +28,7 @@ class YouTubePlayerScreen extends StatefulWidget {
   final String title;
   final YouTubeViewBuilder? viewBuilder;
   final Future<bool> Function(Uri)? openExternal;
+  final bool autoExternal;
   final bool? television;
   @override
   State<YouTubePlayerScreen> createState() => _YouTubePlayerScreenState();
@@ -80,7 +82,7 @@ class _YouTubePlayerScreenState extends State<YouTubePlayerScreen>
         _error = code;
       });
       unawaited(_command('pause'));
-      if (YouTubeEmbedDocument.needsExternalPlayer(code) && !_externalTried) {
+      if (widget.autoExternal && YouTubeEmbedDocument.needsExternalPlayer(code) && !_externalTried) {
         _externalTried = true;
         unawaited(_external());
       }

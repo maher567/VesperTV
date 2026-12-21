@@ -45,6 +45,7 @@ import 'screens/tv_home_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/archive_screen.dart';
 import 'screens/sports_screen.dart';
+import 'screens/music/music_official_player.dart';
 import 'screens/welcome_add_playlist_screen.dart';
 import 'screens/walkthrough/first_time_screen.dart';
 import 'screens/walkthrough/walkthrough_coach.dart';
@@ -1781,6 +1782,14 @@ class _NoxIptvAppState extends State<NoxIptvApp>
           }
         };
         MusicPlayer.notice = (message) => TopNotice.show(message);
+        MusicPlayer.officialPlayer = (id, title) async {
+          final ctx = _navigatorKey.currentState?.overlay?.context;
+          if (ctx == null || !ctx.mounted || _viewerProfileService.isActiveRestricted) {
+            TopNotice.show('تعذّر تشغيل الأغنية من خدمة الموسيقى.');
+            return;
+          }
+          await offerOfficialMusic(ctx, id, title);
+        };
         MusicPlayer.openNowPlaying = () {
           final nav = _navigatorKey.currentState;
           if (nav != null) unawaited(openNowPlayingOn(nav));

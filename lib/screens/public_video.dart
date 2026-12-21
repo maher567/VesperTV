@@ -14,15 +14,26 @@ import '../models/viewer_quality.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n/l10n.dart';
+import '../widgets/public_download_dialog.dart';
+
+bool isEspnFile(Uri uri) =>
+    uri.scheme == 'https' &&
+    uri.port == 443 &&
+    uri.userInfo.isEmpty &&
+    (uri.host == 'espnmedia-cdn.akamaized.net' ||
+        uri.host.endsWith('.espn.com')) &&
+    uri.path.toLowerCase().endsWith('.mp4');
 
 Future<void> openPublicVideo(
   BuildContext context,
   String title,
   Uri uri, {
   Future<void> Function()? native,
+  Future<void> Function()? onEnded,
 }) async {
   final archive =
-      uri.host == 'archive.org' && uri.path.startsWith('/download/');
+      (uri.host == 'archive.org' && uri.path.startsWith('/download/')) ||
+      isEspnFile(uri);
   final roya =
       uri.host == 'roya.tv' && RegExp(r'^/videos/[0-9]+$').hasMatch(uri.path);
   if (uri.scheme != 'https' ||
@@ -50,6 +61,7 @@ Future<void> openPublicVideo(
       builder: (_) => _VideoPage(title, uri, archive, native != null),
     ),
   );
+  if (useNative == false && onEnded != null && context.mounted) await onEnded();
   if (useNative == true && native != null && context.mounted) await native();
 }
 
@@ -63,7 +75,32 @@ class _VideoPage extends StatefulWidget {
 }
 
 class _VideoPageState extends State<_VideoPage> {
-  static Future<WebViewEnvironment>? _windows;
+  static final _windows = <bool, Future<WebViewEnvironment>>{};
+  late bool compatibility = Platform.isWindows && !widget.archive;
+  String diagnostic = 'WEBVIEW';
+  Future<void> loadEpisode(InAppWebViewController controller, int seq) async {
+    try {
+      await controller.loadUrl(
+        urlRequest: URLRequest(url: WebUri(widget.uri.toString())),
+      );
+    } catch (_) {
+      if (!mounted || seq != attempt) return;
+      diagnostic = 'NAVIGATION';
+      finish(seq, true);
+    }
+  }
+
+  void retry({bool alternate = false}) {
+    setState(() {
+      if (alternate) compatibility = !compatibility;
+      ready = false;
+      failed = slow = false;
+      waiting = true;
+      diagnostic = 'WEBVIEW';
+    });
+    prepare();
+  }
+
   WebViewEnvironment? environment;
   bool ready = false, waiting = true, failed = false, slow = false;
   Timer? timer;
@@ -89,9 +126,11 @@ class _VideoPageState extends State<_VideoPage> {
           ? value.toInt()
           : int.tryParse(value.toString());
       if (result == -3) {
+        diagnostic = "MEDIA";
         finish(seq, true);
         return;
       }
+      if (result == null) diagnostic = 'SCRIPT';
       if (result == null || result == -1) {
         return;
       }
@@ -163,20 +202,28 @@ class _VideoPageState extends State<_VideoPage> {
         if (saved != null && preferredHeights.contains(saved)) height = saved;
       }
       if (Platform.isWindows) {
-        _windows ??= (() async {
+        final alternate = compatibility;
+        _windows[alternate] ??= (() async {
           final dir = await getApplicationSupportDirectory();
           return WebViewEnvironment.create(
             settings: WebViewEnvironmentSettings(
+              additionalBrowserArguments: alternate ? '--disable-gpu' : null,
               userDataFolder:
-                  '${dir.path}${Platform.pathSeparator}public_video',
+                  '${dir.path}${Platform.pathSeparator}public_video${alternate ? "_compat" : ""}',
             ),
           );
         })();
-        environment = await _windows;
+        final env = await _windows[alternate]!.timeout(
+          const Duration(seconds: 15),
+        );
+        if (!mounted || seq != attempt) return;
+        environment = env;
       }
       if (mounted && seq == attempt) setState(() => ready = true);
     } catch (_) {
-      _windows = null;
+      if (!mounted || seq != attempt) return;
+      _windows.remove(compatibility);
+      diagnostic = 'WEBVIEW2';
       finish(seq, true);
     }
   }
@@ -217,11 +264,15 @@ class _VideoPageState extends State<_VideoPage> {
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <style>body{margin:0;background:#090c12;color:white;font:16px sans-serif}
   video{width:100%;height:100vh}p{position:absolute;top:8%;width:100%;text-align:center;pointer-events:none}</style>
-  <video controls playsinline autoplay src="$url"></video><p>${ar ? 'جارٍ الاتصال بالأرشيف…' : 'Connecting to Internet Archive…'}</p>
+  <video controls playsinline autoplay src="$url"></video><p>${ar ? 'جارٍ الاتصال بالمصدر…' : 'Connecting to source…'}</p>
   <script>
   const v=document.querySelector('video'),msg=document.querySelector('p');
   function report(){if(v.error)msg.textContent="${ar ? 'تعذر تشغيل الملف. جرّب المشغّل الآخر أو المتصفح.' : 'Playback failed. Try the other player or browser.'} ("+v.error.code+")";
   else if(v.readyState>=2)msg.textContent="";}
+  if(${isEspnFile(widget.uri)}) {
+    v.onended=()=>document.title='clip-ended';
+    v.addEventListener('error',()=>document.title='clip-error');
+  }
   v.onloadeddata=v.onplaying=v.onerror=report;report();
   setTimeout(()=>{if(!v.error && v.readyState<2)msg.textContent="${ar ? 'الاتصال بطيء. انتظر أو جرّب المشغّل الآخر.' : 'Slow connection. Wait or switch player.'}";},20000);
   </script></html>''';
@@ -276,17 +327,24 @@ class _VideoPageState extends State<_VideoPage> {
           IconButton(
             tooltip: ar ? 'إعادة المحاولة' : 'Retry',
             icon: const Icon(Icons.refresh),
-            onPressed: () {
-              setState(() {
-                ready = false;
-                failed = false;
-                slow = false;
-                waiting = true;
-              });
-              prepare();
-            },
+            onPressed: () => retry(),
           ),
-          if (widget.archive)
+          if (!widget.archive && Platform.isWindows)
+            TextButton(
+              onPressed: () => retry(alternate: true),
+              child: Text(compatibility ? 'المشغّل العادي' : 'وضع التوافق'),
+            ),
+          if (widget.uri.host == 'archive.org' && Platform.isWindows)
+            IconButton(
+              tooltip: 'تنزيل الفيديو',
+              icon: const Icon(Icons.download_outlined),
+              onPressed: () => downloadVideo(
+                context,
+                widget.uri.replace(queryParameters: {'download': '1'}),
+                widget.uri.pathSegments.last,
+              ),
+            ),
+          if (widget.archive || failed || slow)
             IconButton(
               tooltip: ar ? 'فتح في المتصفح' : 'Open in browser',
               icon: const Icon(Icons.open_in_new),
@@ -311,7 +369,7 @@ class _VideoPageState extends State<_VideoPage> {
             if ((slow || failed) && !widget.archive)
               Text(
                 ar
-                    ? 'تعذر تحميل المشغل حتى الآن. اضغط زر التحديث لإعادة المحاولة.'
+                    ? 'تعذّر التشغيل ($diagnostic). جرّب إعادة التحميل أو وضع التوافق.'
                     : 'Player unavailable. Use refresh to retry.',
               ),
             if (widget.archive && (slow || failed))
@@ -343,6 +401,14 @@ class _VideoPageState extends State<_VideoPage> {
                                   ),
                                 ]),
                           onTitleChanged: (_, title) {
+                            if (!mounted || seq != attempt) return;
+                            if (isEspnFile(widget.uri) &&
+                                (title == 'clip-ended' ||
+                                    title == 'clip-error') &&
+                                ModalRoute.of(context)?.isCurrent == true) {
+                              Navigator.pop(context, title == 'clip-error');
+                              return;
+                            }
                             if (widget.archive ||
                                 !mounted ||
                                 seq != attempt ||
@@ -354,7 +420,12 @@ class _VideoPageState extends State<_VideoPage> {
                             finish(seq, status == -3);
                           },
                           onWebViewCreated: (controller) {
+                            if (!mounted || seq != attempt) return;
                             web = controller;
+                            diagnostic = 'CONNECT';
+                            if (!widget.archive && Platform.isWindows) {
+                              unawaited(loadEpisode(controller, seq));
+                            }
                             if (!widget.archive) {
                               poll?.cancel();
                               poll = Timer.periodic(
@@ -368,7 +439,8 @@ class _VideoPageState extends State<_VideoPage> {
                           initialData: widget.archive
                               ? InAppWebViewInitialData(data: html)
                               : null,
-                          initialUrlRequest: widget.archive
+                          initialUrlRequest:
+                              widget.archive || Platform.isWindows
                               ? null
                               : URLRequest(url: WebUri(widget.uri.toString())),
                           initialSettings: InAppWebViewSettings(
@@ -378,7 +450,8 @@ class _VideoPageState extends State<_VideoPage> {
                             allowsInlineMediaPlayback: true,
                             allowFileAccess: false,
                             allowContentAccess: false,
-                            useShouldOverrideUrlLoading: true,
+                            useShouldOverrideUrlLoading:
+                                !Platform.isWindows || !compatibility,
                           ),
                           shouldOverrideUrlLoading: (_, action) async {
                             final url = action.request.url;
@@ -398,14 +471,34 @@ class _VideoPageState extends State<_VideoPage> {
                                 resources: req.resources,
                                 action: PermissionResponseAction.DENY,
                               ),
-                          onLoadStart: (_, __) {
+                          onLoadStart: (controller, url) {
+                            if (!mounted ||
+                                seq != attempt ||
+                                url?.scheme == 'about')
+                              return;
+                            if (!widget.archive &&
+                                url != null &&
+                                (url.scheme != 'https' ||
+                                    (url.host != 'roya.tv' &&
+                                        !url.host.endsWith('.roya.tv')))) {
+                              unawaited(controller.stopLoading());
+                              diagnostic = 'REDIRECT';
+                              finish(seq, true);
+                              return;
+                            }
+                            diagnostic = 'PAGE';
                             if (!widget.archive &&
                                 mounted &&
                                 seq == attempt &&
                                 applied != null)
                               setState(() => applied = null);
                           },
-                          onLoadStop: (_, __) {
+                          onLoadStop: (_, url) {
+                            if (!mounted ||
+                                seq != attempt ||
+                                (!widget.archive && url?.scheme == 'about'))
+                              return;
+                            diagnostic = 'PLAYER';
                             if (!widget.archive) {
                               unawaited(checkPlayer(seq));
                               return;
@@ -413,12 +506,22 @@ class _VideoPageState extends State<_VideoPage> {
                             if (!failed) finish(seq, false);
                           },
                           onReceivedHttpError: (_, req, res) {
-                            if (req.isForMainFrame == true && applied == null)
+                            if (mounted &&
+                                seq == attempt &&
+                                req.isForMainFrame == true &&
+                                applied == null) {
+                              diagnostic = 'HTTP ${res.statusCode}';
                               finish(seq, true);
+                            }
                           },
                           onReceivedError: (_, req, err) {
-                            if (req.isForMainFrame == true && applied == null)
+                            if (mounted &&
+                                seq == attempt &&
+                                req.isForMainFrame == true &&
+                                applied == null) {
+                              diagnostic = err.type.toString();
                               finish(seq, true);
+                            }
                           },
                         ),
                       ),
@@ -430,7 +533,7 @@ class _VideoPageState extends State<_VideoPage> {
                           child: Text(
                             failed || slow
                                 ? (ar
-                                      ? 'تعذّر بدء الفيديو. تحقّق من الاتصال ثم أعد المحاولة.'
+                                      ? 'تعذّر بدء الفيديو · $diagnostic'
                                       : 'Video unavailable. Check your connection and retry.')
                                 : (ar
                                       ? 'جارٍ تجهيز المشغّل…'

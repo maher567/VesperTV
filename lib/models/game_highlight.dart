@@ -14,6 +14,7 @@ class GameHighlight {
     required this.kind,
     required this.source,
     this.url,
+    this.progressiveUrl,
     this.brightcoveId,
     this.duration,
     this.thumbnail,
@@ -30,6 +31,7 @@ class GameHighlight {
   /// An MP4 or HLS link; null for an NHL video, whose signed links are
   /// asked for when it plays ([brightcoveId]).
   final String? url;
+  final String? progressiveUrl;
   final String? brightcoveId;
   final Duration? duration;
   final String? thumbnail;
@@ -40,6 +42,7 @@ class GameHighlight {
       kind: kind,
       source: source,
       url: url,
+      progressiveUrl: progressiveUrl,
       brightcoveId: brightcoveId,
       duration: duration,
       thumbnail: thumbnail);
@@ -74,6 +77,7 @@ GameHighlight? espnHighlight(Map v) {
         ? HighlightKind.recap
         : HighlightKind.play,
     source: 'ESPN',
+    progressiveUrl: source is Map ? href(source) ?? href(source['HD']) : null,
     url: url,
     duration: seconds is num && seconds > 0
         ? Duration(seconds: seconds.round())

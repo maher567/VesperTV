@@ -72,6 +72,8 @@ class MusicPlayer extends ChangeNotifier {
 
   /// A short message on screen (a song that couldn't play).
   static void Function(String message)? notice;
+  static Future<void> Function(String id, String title)? officialPlayer;
+  bool _offeringPlayer = false;
 
   final MusicEngine Function() _makeEngine;
   final MusicCatalog? _given;
@@ -369,6 +371,7 @@ class MusicPlayer extends ChangeNotifier {
   }
 
   Future<void> pause() async {
+    buffering = false;
     playWhenReady = false;
     _position = position;
     _positionAt = _now();
@@ -733,6 +736,21 @@ class MusicPlayer extends ChangeNotifier {
     if (!kAppStoreBinary &&
         MusicPlayer.supported &&
         YouTubeStreams.instance.botCheck) {
+      if (_offeringPlayer) return;
+      final offer = officialPlayer;
+      if (Platform.isWindows && offer != null &&
+          RegExp(r'^[a-zA-Z0-9_-]{11}$').hasMatch(song.videoId)) {
+        _offeringPlayer = true;
+        try {
+          await pause();
+          if (current?.videoId == song.videoId && !playWhenReady) {
+            await offer(song.videoId, song.title);
+          }
+        } finally {
+          _offeringPlayer = false;
+        }
+        return;
+      }
       await pause();
       notice?.call(tr(
           "The music service is refusing this network: it asks to confirm you're not a bot. Try another network, like your phone's hotspot or a VPN. Already on a VPN? Try another server."));

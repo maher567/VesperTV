@@ -95,7 +95,7 @@ class _YouTubePlatformViewState extends State<YouTubePlatformView> {
       ? const SizedBox.shrink()
       : InAppWebView(
           webViewEnvironment: _environment,
-          initialUrlRequest:
+          initialUrlRequest: Platform.isWindows ? null :
               URLRequest(url: WebUri(YouTubeEmbedDocument.url.toString())),
           initialSettings: InAppWebViewSettings(
               javaScriptEnabled: true,
@@ -107,7 +107,7 @@ class _YouTubePlatformViewState extends State<YouTubePlatformView> {
               supportMultipleWindows: true,
               useHybridComposition: _hybrid,
               isInspectable: false),
-          onWebViewCreated: (controller) {
+          onWebViewCreated: (controller) async {
             controller.addJavaScriptHandler(
                 handlerName: 'YouTubeEvent',
                 callback: (args) {
@@ -117,6 +117,16 @@ class _YouTubePlatformViewState extends State<YouTubePlatformView> {
             widget.onController((script) async {
               await controller.evaluateJavascript(source: script);
             });
+            // On WebView2 the local document must wait for the interceptor
+            // and the JS bridge to be registered on the Dart side.
+            if (Platform.isWindows && mounted) {
+              try {
+                await controller.loadUrl(urlRequest: URLRequest(
+                    url: WebUri(YouTubeEmbedDocument.url.toString())));
+              } catch (_) {
+                if (mounted) widget.onEvent({'type': 'error', 'code': -1});
+              }
+            }
           },
           shouldInterceptRequest: (_, request) async =>
               request.url.toString() == YouTubeEmbedDocument.url.toString()

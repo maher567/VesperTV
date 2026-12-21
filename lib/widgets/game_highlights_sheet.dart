@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 import 'dart:async';
+import 'dart:io';
+import '../screens/public_video.dart';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -65,11 +67,23 @@ Future<(List<Channel>, int)?> highlightChannels(
 /// Nuvio One's list): the game's videos; OK plays one and the ones after it
 /// follow, in the full-screen player.
 Future<void> showGameHighlights(BuildContext context, SportsGame game) async {
-  final picked = await showGlassMenu<(List<Channel>, int)>(
+  final picked = await showGlassMenu<(List<Channel>, int, String?)>(
     context: context,
     builder: (_) => _HighlightsMenu(game: game),
   );
   if (picked == null || !context.mounted) return;
+  final file = Uri.tryParse(picked.$3 ?? '');
+  if (debugPlayHighlights == null && Platform.isWindows && file != null && isEspnFile(file)) {
+    DesktopMiniPlayer.instance.clear();
+    await openPublicVideo(context, picked.$1[picked.$2].name, file,
+        native: () => playTransientChannels(context, picked.$1, picked.$2),
+        onEnded: () async {
+          if (picked.$2 + 1 < picked.$1.length) {
+            await playTransientChannels(context, picked.$1, picked.$2 + 1);
+          }
+        });
+    return;
+  }
   await (debugPlayHighlights ?? playHighlightChannels)(
       context, picked.$1, picked.$2);
 }
@@ -137,7 +151,7 @@ class _HighlightsMenuState extends State<_HighlightsMenu> {
       TopNotice.show(tr('This video could not be opened.'));
       return;
     }
-    Navigator.of(context).pop(picked);
+    Navigator.of(context).pop((picked.$1, picked.$2, list[index].progressiveUrl));
   }
 
   static String _length(Duration d) {
