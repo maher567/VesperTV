@@ -11,7 +11,15 @@ Future<void> savePublicMp4(
   Uri uri,
   File target,
   void Function(int, int?) progress,
-) async {
+) => savePublicMedia(client, uri, target, progress, audio: false);
+
+Future<void> savePublicMedia(
+  http.Client client,
+  Uri uri,
+  File target,
+  void Function(int, int?) progress, {
+  required bool audio,
+}) async {
   final part = File('${target.path}.maher.part');
   final meta = File('${part.path}.json');
   var offset = 0;
@@ -37,11 +45,11 @@ Future<void> savePublicMp4(
       .timeout(const Duration(seconds: 35));
   final mime = response.headers['content-type']?.split(';').first.toLowerCase();
   if (![
-    'video/mp4',
+    if (audio) ...['audio/mpeg', 'audio/mp3'] else 'video/mp4',
     'application/octet-stream',
     'binary/octet-stream',
   ].contains(mime)) {
-    throw const HttpException('Not a video');
+    throw const HttpException('Unexpected media type');
   }
   int? total = response.contentLength;
   if (response.statusCode == 206 && offset > 0) {
@@ -85,7 +93,7 @@ Future<void> savePublicMp4(
   if (received == 0 ||
       (total != null && total != received) ||
       await part.length() != received) {
-    throw const HttpException('Incomplete video');
+    throw const HttpException('Incomplete media');
   }
   await part.rename(target.path);
   await meta.delete();

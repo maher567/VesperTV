@@ -5,6 +5,7 @@ import '../widgets/tv_text_field_gate.dart';
 import '../widgets/desktop_row_scroller.dart';
 import '../widgets/vesper_keyboard.dart';
 import 'music/music_screen.dart';
+import 'quran_screen.dart';
 import '../services/home_rows.dart';
 import '../services/home_categories.dart';
 import '../services/held_key_swallow.dart';
@@ -6399,6 +6400,7 @@ class _TvHomeScreenState extends State<TvHomeScreen>
       'hub' => prefs.hideArchive
           ? null
           : (icon: Icons.local_movies_outlined, label: tr('Media Hub')),
+      'quran' => (icon: Icons.menu_book_rounded, label: 'القرآن الكريم'),
       'music' => prefs.musicTabHidden
           ? null
           : (icon: Icons.graphic_eq, label: 'V-Musik'),
@@ -6507,6 +6509,8 @@ class _TvHomeScreenState extends State<TvHomeScreen>
         go(_openOnDemand);
       case 'hub':
         go(_openMediaHub);
+      case 'quran':
+        go(_openQuran);
       case 'music':
         go(_openMusic);
       case 'news':
@@ -9533,6 +9537,7 @@ class _TvHomeScreenState extends State<TvHomeScreen>
     'ondemand',
     'hub',
     'music',
+    'quran',
     'sports'
   };
 
@@ -9552,6 +9557,8 @@ class _TvHomeScreenState extends State<TvHomeScreen>
         _phoneShowTab('TV');
       case 'hub':
         _openMediaHub();
+      case 'quran':
+        _openQuran();
       case 'music':
         _openMusic();
       case 'sports':
@@ -9702,6 +9709,13 @@ class _TvHomeScreenState extends State<TvHomeScreen>
     _returnToTv = true;
     _parkLiveChannel(resumeOnReturn: true);
     unawaited(openNews(context));
+  }
+
+  void _openQuran() {
+    _returnToTv = true;
+    _parkLiveChannel(resumeOnReturn: true);
+    unawaited(Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (_) => const QuranScreen())));
   }
 
   void _openMusic({String? query}) {
