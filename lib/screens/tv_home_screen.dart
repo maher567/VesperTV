@@ -6,6 +6,7 @@ import '../widgets/desktop_row_scroller.dart';
 import '../widgets/vesper_keyboard.dart';
 import 'music/music_screen.dart';
 import 'quran_screen.dart';
+import '../utils/maher_tab_order.dart';
 import '../services/home_rows.dart';
 import '../services/home_categories.dart';
 import '../services/held_key_swallow.dart';
@@ -600,7 +601,9 @@ class _TvHomeScreenState extends State<TvHomeScreen>
   }
 
   void _restoreTvTab({bool startOnFavorites = false}) {
-    final tab = context.read<AppPreferences>().fallbackTab;
+    final prefs = context.read<AppPreferences>();
+    final tab = (_topPill || _compact) && !prefs.homeHidden
+        ? 'Home' : prefs.fallbackTab;
     final resetFavorites = startOnFavorites && tab == 'TV';
     // A Home visit starts TV browsing over, including the groups scope's
     // remembered selector. Hidden TV falls back to a visible tab instead.
@@ -4468,6 +4471,12 @@ class _TvHomeScreenState extends State<TvHomeScreen>
       _endTabSearch(refocus: true);
       return;
     }
+    if (isDesktop && _topPill && _tab != 'Home' && _movingTab == null &&
+        !_timelineFilterActive && !context.read<AppPreferences>().homeHidden) {
+      _onTabChanged('Home', restoreLiveFocus: false);
+      _focusWhenBuilt(_tabFocusNode('Home'), 0);
+      return;
+    }
     if (_compact) {
       // The bottom bar replaced the tabs page as the way between
       // tabs: content -> groups -> exit; "More" (page 0) -> groups.
@@ -6365,13 +6374,25 @@ class _TvHomeScreenState extends State<TvHomeScreen>
               ? _endTabMove()
               : _openPillMore(slot, home: home)),
     ];
-    final index = items.indexWhere((item) => item.id == 'Home');
-    if (index >= 0 && _movingTab == null) {
-      final middle = items.length ~/ 2;
-      final homeItem = items.removeAt(index);
-      items.insert(middle, homeItem);
+    if (_movingTab != null) return items;
+    final prefs = context.read<AppPreferences>();
+    for (final (id, tab, label, icon) in [
+      ('seriesQuick', 'TV Shows', L10n.code == 'ar' ? 'المسلسلات' : 'Series', Icons.video_library_outlined),
+      ('moviesQuick', 'Movies', L10n.code == 'ar' ? 'الأفلام' : 'Movies', Icons.movie_outlined),
+    ]) {
+      if (prefs.isTabHidden(tab)) continue;
+      items.add(TvPillItem(id: id, icon: icon, label: label,
+          selected: !onHome && _tab == tab,
+          focusNode: onHome ? null : _tabFocusNode(id),
+          onTap: (_) => _pillGo(home, () {
+            _onTabChanged(tab);
+            _focusWhenBuilt(_tabFocusNode(id), 0);
+          })));
     }
-    return items;
+    final byId = {for (final item in items) item.id: item};
+    return [for (final id in maherTabs(byId.keys.toList(),
+        rtl: Directionality.of(context) == TextDirection.rtl)) byId[id]!];
+
   }
 
   // ---- The main tabs' order, Move and More (owner, 2026-12-08) ------------
@@ -6459,7 +6480,7 @@ class _TvHomeScreenState extends State<TvHomeScreen>
   bool _destOnScreen(String id) => switch (id) {
         'Home' => _tab == 'Home',
         'TV' => _tab == 'TV',
-        'ondemand' => _isOnDemandTab(_tab),
+        'ondemand' => _tab == _favouritesTab || (_movingTab != null && _isOnDemandTab(_tab)),
         _ => false,
       };
 
@@ -8633,7 +8654,7 @@ class _TvHomeScreenState extends State<TvHomeScreen>
                     ),
                     const CatalogWarmupBanner(),
                     Expanded(
-                      child: (_tab != 'Home' && playlist.error != null &&
+                      child: (_tab == 'TV' && playlist.error != null &&
                               playlist.channels.isEmpty)
                           ? Center(
                               child: Padding(

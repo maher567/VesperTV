@@ -7323,7 +7323,8 @@ class _GameDialog extends StatelessWidget {
                       TvMenuTile(
                         autofocus: true,
                         icon: Icons.smart_display_outlined,
-                        title: tr('Highlights'),
+                        title: game.league.soccer && L10n.code == 'ar'
+                            ? 'ملخص المباراة بالعربية' : tr('Highlights'),
                         onTap: () =>
                             Navigator.of(context).pop(_HighlightsAction()),
                       ),

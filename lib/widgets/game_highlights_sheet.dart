@@ -67,6 +67,14 @@ Future<(List<Channel>, int)?> highlightChannels(
 /// Nuvio One's list): the game's videos; OK plays one and the ones after it
 /// follow, in the full-screen player.
 Future<void> showGameHighlights(BuildContext context, SportsGame game) async {
+  if (game.league.soccer) {
+    return showFootballClips(context, game: game,
+        other: (ctx) => _otherHighlights(ctx, game));
+  }
+  await _otherHighlights(context, game);
+}
+
+Future<void> _otherHighlights(BuildContext context, SportsGame game) async {
   final picked = await showGlassMenu<(List<Channel>, int, String?)>(
     context: context,
     builder: (_) => _HighlightsMenu(game: game),
@@ -228,7 +236,7 @@ class _HighlightsMenuState extends State<_HighlightsMenu> {
                     autofocus: true,
                     icon: Icons.sports_soccer,
                     title: footballLabel,
-                    onTap: () => showFootballClips(context, game: widget.game)),
+                    onTap: () => showOtherClips(context, game: widget.game)),
               TvMenuTile(
                   autofocus: !widget.game.league.soccer,
                   icon: Icons.close,

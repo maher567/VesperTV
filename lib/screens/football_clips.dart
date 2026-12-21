@@ -13,11 +13,18 @@ import '../models/sports.dart';
 import '../services/sports_db_source.dart';
 import 'youtube_playback.dart';
 import 'roya_library.dart';
+import 'arabic_highlights_screen.dart';
 
 String get footballLabel =>
     L10n.code == 'ar' ? 'ملخصات كرة القدم' : 'Football highlights';
 
-Future<void> showFootballClips(BuildContext context, {SportsGame? game}) async {
+Future<void> showFootballClips(BuildContext context, {SportsGame? game, void Function(BuildContext)? other}) async {
+  await Navigator.of(context).push(MaterialPageRoute<void>(
+    builder: (_) => ArabicHighlightsScreen(game:game,
+      other:other??(ctx)=>showOtherClips(ctx,game:game))));
+}
+
+Future<void> showOtherClips(BuildContext context, {SportsGame? game}) async {
   await Navigator.of(context)
       .push(MaterialPageRoute<void>(builder: (_) => FootballClips(game: game)));
 }
