@@ -146,6 +146,7 @@ import 'widgets/desktop_live_resume_hint.dart';
 import 'widgets/live_resume_hint.dart';
 import 'widgets/splash_stars.dart';
 import 'widgets/maher_brand.dart';
+import 'utils/maher_tab_order.dart';
 import 'l10n/l10n.dart';
 import 'services/archive_service.dart';
 import 'services/hub_iptv_sources.dart';
@@ -3165,7 +3166,7 @@ class _NoxIptvAppState extends State<NoxIptvApp>
           onGenerateInitialRoutes: (_) => _startupRoutes.generate(
             preferences: prefs,
             storage: _storage,
-            portraitPhone: _isPortraitPhone(context),
+            portraitPhone: _isPhoneLayout(context, prefs),
             rootBuilder: _buildTvRoot,
             destinations: {
               'home': (_) => const HomeScreen(),
@@ -3267,9 +3268,10 @@ class _NoxIptvAppState extends State<NoxIptvApp>
   static final _appThemes = <(CyberpunkPalette, bool), ThemeData>{};
 
   /// Same rule as TvHomeScreen's one-column phone layout (`_compact`).
-  static bool _isPortraitPhone(BuildContext context) {
+  static bool _isPhoneLayout(BuildContext context, AppPreferences prefs) {
     final size = MediaQueryData.fromView(View.of(context)).size;
-    return size.width < 600 && size.height > size.width;
+    return !prefs.isTelevision && phoneLayout(size.width, size.height,
+        mobile: Platform.isAndroid || Platform.isIOS);
   }
 
   Widget _buildTvRoot(BuildContext context) {

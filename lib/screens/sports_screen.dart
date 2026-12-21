@@ -1,4 +1,5 @@
 import '../widgets/maher_showcase.dart';
+import '../widgets/pair_cards.dart';
 import '../services/arabic_highlights.dart';
 import '../widgets/glass_menu.dart';
 import '../widgets/baked_backdrop.dart';
@@ -156,12 +157,14 @@ class SportsScreen extends StatefulWidget {
   const SportsScreen(
       {super.key,
       this.home = false,
+      this.phoneBar,
       this.service,
       this.initialGameKey,
       this.initialDay});
   final String? initialGameKey;
   final DateTime? initialDay;
   final bool home;
+  final Widget? phoneBar;
 
   /// A supplied service lets navigation tests run without live feeds.
   final SportsService? service;
@@ -1609,7 +1612,7 @@ class _SportsScreenState extends State<SportsScreen> with RouteAware {
 
   /// A phone (touch, no remote): the whole page scrolls (see [build]).
   bool get _touch =>
-      defaultTargetPlatform == TargetPlatform.android &&
+      (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS) &&
       !context.read<AppPreferences>().isTelevision;
 
   /// Portrait phone: the hero stacks and the side padding shrinks.
@@ -2870,7 +2873,7 @@ class _SportsScreenState extends State<SportsScreen> with RouteAware {
             Scaffold(
               backgroundColor: Colors.transparent,
               bottomNavigationBar:
-                  _touch && _movingLeague != null ? _buildTouchMoveBar() : null,
+                  _touch && _movingLeague != null ? _buildTouchMoveBar() : widget.phoneBar,
               body: SafeArea(
                 child: CallbackShortcuts(
                   bindings: _movingLeague != null
@@ -4963,6 +4966,29 @@ class _SportsScreenState extends State<SportsScreen> with RouteAware {
             _LeagueHeader(league: league, count: s.games.length),
           ],
           const SizedBox(height: 8),
+          if ((_touch || _narrow || _desktopSports) && _mvPicks == null)
+            LayoutBuilder(
+              builder: (_, box) => Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  for (final game in s.games)
+                    SizedBox(
+                      width: (box.maxWidth - 10) / 2,
+                      child: MatchTile(
+                        game,
+                        key: ValueKey(_gameKey(game)),
+                        focusNode: _cardNode(_gameKey(game)),
+                        hideScores: _hideScores,
+                        open: () => _activateGame(game),
+                        options: () => _openGame(game),
+                        highlights: () => showGameHighlights(context, game),
+                      ),
+                    ),
+                ],
+              ),
+            )
+          else
           SizedBox(
             height: cardHeight * cardScale + 18 + _HoldHint.height,
             child: SportsRowArrows(

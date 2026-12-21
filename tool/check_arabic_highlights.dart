@@ -18,12 +18,12 @@ void main() {
     ];
     final order = maherTabs(ids, rtl: rtl);
     final middle = order.indexOf('Home');
-    if ((rtl ? order.last : order.first) != 'TV' ||
+    if (order.contains('TV') ||
         middle != order.length ~/ 2 ||
         order[middle - 1] != 'sports' ||
         order[middle + 1] != 'seriesQuick' ||
         order[middle + 2] != 'moviesQuick' ||
-        order.toSet().length != ids.length)
+        order.toSet().length != ids.length - 1)
       throw StateError('Order: $order');
   }
   const xml = '''<feed xmlns="http://www.w3.org/2005/Atom" xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns:media="http://search.yahoo.com/mrss/">

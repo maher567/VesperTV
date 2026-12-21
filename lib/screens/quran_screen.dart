@@ -43,7 +43,8 @@ String _normalize(String s) => s
     .trim();
 
 class QuranScreen extends StatefulWidget {
-  const QuranScreen({super.key});
+  const QuranScreen({super.key, this.phoneBar});
+  final Widget? phoneBar;
   @override
   State<QuranScreen> createState() => _QuranState();
 }
@@ -614,7 +615,12 @@ class _QuranState extends State<QuranScreen> {
               ),
             ],
           ),
-          bottomNavigationBar: _player(),
+          bottomNavigationBar: widget.phoneBar == null
+              ? _player()
+              : Column(mainAxisSize: MainAxisSize.min, children: [
+                  MediaQuery.removePadding(context: context, removeBottom: true, child: _player()),
+                  widget.phoneBar!,
+                ]),
           body: SafeArea(
             bottom: false,
             child: CustomScrollView(
