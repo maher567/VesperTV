@@ -11,6 +11,7 @@ import '../models/sports.dart';
 import '../screens/roya_library.dart';
 import '../utils/alpha_build.dart';
 import 'maher_brand.dart';
+import 'world_gallery.dart';
 
 class FeatureSlide {
   const FeatureSlide(
@@ -37,7 +38,30 @@ class MaherShowcase extends StatefulWidget {
   final List<FeatureSlide> slides;
   final double height;
 
-  static Widget series(BuildContext ctx, double height) {
+  static MaherShowcase home(BuildContext ctx, double height) {
+    final shows = series(ctx, height).slides;
+    final width = MediaQuery.sizeOf(ctx).width < 700 ? 960 : 1280;
+    final slides = <FeatureSlide>[];
+    for (final (i, show) in shows.indexed) {
+      if (i.isEven && i ~/ 2 < worldScenes.length) {
+        final scene = worldScenes[i ~/ 2];
+        slides.add(
+          FeatureSlide(
+            scene.title,
+            'حول العالم  •  صور تفاعلية',
+            () => scene.open(ctx),
+            image: scene.url(width),
+            action: 'عرض بدقة 4K',
+            color: const Color(0xff81e6ff),
+          ),
+        );
+      }
+      slides.add(show);
+    }
+    return MaherShowcase(slides, height: height);
+  }
+
+  static MaherShowcase series(BuildContext ctx, double height) {
     final shows = {for (final s in freeRoyaSeries) s.id: s};
     return MaherShowcase([
       for (final id in [2015, 1714, 1514, 2091, 1703])
@@ -83,18 +107,21 @@ class MaherShowcase extends StatefulWidget {
           art: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              for (final team in [g.home, g.away])
-                Padding(
-                  padding: const EdgeInsets.all(9),
-                  child: team.logoUrl == null
-                      ? const Icon(Icons.shield, size: 96, color: mint)
-                      : CachedNetworkImage(
-                          imageUrl: team.logoUrl!,
-                          width: 96,
-                          height: 96,
-                          errorWidget: (_, __, ___) =>
-                              const Icon(Icons.shield, size: 90, color: mint),
-                        ),
+              for (final (side, team) in [g.home, g.away].indexed)
+                _CrestEntrance(
+                  side: side,
+                  child: Padding(
+                    padding: const EdgeInsets.all(9),
+                    child: team.logoUrl == null
+                        ? const Icon(Icons.shield, size: 96, color: mint)
+                        : CachedNetworkImage(
+                            imageUrl: team.logoUrl!,
+                            width: 96,
+                            height: 96,
+                            errorWidget: (_, __, ___) =>
+                                const Icon(Icons.shield, size: 90, color: mint),
+                          ),
+                  ),
                 ),
             ],
           ),
@@ -476,4 +503,35 @@ class _FeatureLines extends CustomPainter {
   @override
   bool shouldRepaint(_FeatureLines old) =>
       color != old.color || pitch != old.pitch;
+}
+
+class _CrestEntrance extends StatelessWidget {
+  const _CrestEntrance({required this.side, required this.child});
+  final int side;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+    final sign =
+        (Directionality.of(context) == TextDirection.rtl) == (side == 0)
+        ? 1.0
+        : -1.0;
+    return TweenAnimationBuilder<double>(
+      duration: Duration(milliseconds: 760 + side * 130),
+      tween: Tween(begin: 0.0, end: 1.0),
+      child: child,
+      builder: (_, t, logo) {
+        final v = Curves.easeOutBack.transform(
+          Interval(side * .13, 1).transform(t),
+        );
+        return Transform.translate(
+          offset: Offset(sign * 56 * (1 - v), 12 * (1 - v)),
+          child: Transform.rotate(
+            angle: sign * .26 * (1 - v),
+            child: Transform.scale(scale: .63 + .37 * v, child: logo),
+          ),
+        );
+      },
+    );
+  }
 }

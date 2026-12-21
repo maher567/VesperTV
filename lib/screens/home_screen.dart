@@ -2837,10 +2837,10 @@ class _HomeScreenState extends State<HomeScreen> {
                                                       valueListenable:
                                                           _focusTick,
                                                       builder: (_, __, ___) =>
-                                                          showSeries && !mini && _row == 0
+                                                          showSeries && _row == 0
                                                               ? Padding(
                                                                   padding: const EdgeInsets.symmetric(horizontal: _sidePad),
-                                                                  child: MaherShowcase.series(context, hero))
+                                                                  child: MaherShowcase.home(context, hero))
                                                               : _Hero(
                                                               item: _focused,
                                                               scheme: scheme,
@@ -2877,6 +2877,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
+                                    if (showSeries && (phone || hero == 0))
+                                      MaherShowcase.home(context, 180),
                                     if (_rows.isEmpty)
                                       Padding(
                                         padding: EdgeInsets.symmetric(
@@ -2898,8 +2900,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                     // A phone: What's New on Home is the
                                     // first thing in the page and scrolls
                                     // away with it (owner, 2026-12-01).
-                                    if (phone && showSeries && !_spotlightOn)
-                                      MaherShowcase.series(context, 180),
+
                                     if (phone && _spotlightOn)
                                       _phoneSpotlight(size.width, pad),
                                     for (var r = 0; r < _rows.length; r++)

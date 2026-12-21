@@ -12,6 +12,9 @@ const shahidProbe = r'''
   if (video) return 'playing';
   const text = (document.body?.innerText || '').replace(/\s+/g,' ');
   if (/using (?:a )?VPN or proxy services|010203|استخدام (?:خاصية )?VPN|تستخدم (?:خدمة )?VPN/i.test(text)) return 'network';
+  if (/not available in your (region|country)|غير مت[او]ح في (بلدك|منطقتك|دولتك)/i.test(text)) return 'region';
+  if (/server error|error (?:on|connecting to) the server|service unavailable|bad gateway|gateway timeout|خطأ (?:في |من )?(?:السيرفر|الخادم)|تعذر الاتصال (?:بالخادم|بالسيرفر)|الخدمة غير متاحة مؤقت/i.test(text.replace(/[\u064b-\u0652]/g,''))) return 'server';
+  if ([...document.querySelectorAll('video')].some(v=>v.error && v.clientWidth>0)) return 'media';
   return 'waiting';
 })()
 ''';
@@ -37,3 +40,13 @@ Uri episodeSearch(
   'search_query':
       'مسلسل ${series.slug.replaceAll("-", " ")} الجزء ${series.season} الحلقة ${index + 1} كاملة القناة الرسمية',
 });
+
+// Only classify the current episode's stream request, never ads or artwork.
+String? streamFailure(Uri url, int episode, int? status) {
+  if (!url.host.endsWith('.shahid.net') ||
+      !url.path.endsWith('/playout/v2/stream/$episode'))
+    return null;
+  if (status == 403) return 'denied';
+  if (status != null && status >= 500 && status < 600) return 'server';
+  return null;
+}

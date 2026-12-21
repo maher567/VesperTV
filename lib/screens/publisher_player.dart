@@ -129,12 +129,14 @@ class _ShahidSession extends StatefulWidget {
 class _ShahidSessionState extends State<_ShahidSession> {
   int attempt = 0;
   bool direct = false;
-  bool blocked = false;
+  String? failure;
+  bool fullPage = false;
   void retry({bool withoutProxy = false}) {
     setState(() {
       attempt++;
       direct = withoutProxy;
-      blocked = false;
+      failure = null;
+      fullPage = false;
     });
   }
 
@@ -143,20 +145,43 @@ class _ShahidSessionState extends State<_ShahidSession> {
     final series = widget.series;
     final index = widget.index;
     final current = attempt;
-    if (!blocked)
+    final alternative = royaAlternative(series, index);
+    if (failure == null) {
       return _PublisherEmbed(
-        series.player(index),
+        series.player(index, embed: !fullPage),
         key: ValueKey(current),
         direct: direct,
         bind: widget.bind,
-        onNetworkDenied: () {
-          if (mounted && current == attempt) {
-            widget.bind(null);
-            setState(() => blocked = true);
+        episode: series.episodes[index].$1,
+        onFailure: (reason) {
+          if (!mounted || current != attempt || failure != null) return;
+          widget.bind(null);
+          setState(() {
+            if (!fullPage && (reason == 'server' || reason == 'media')) {
+              fullPage = true;
+              attempt++;
+            } else {
+              failure = reason;
+            }
+          });
+          if (alternative != null &&
+              failure != null &&
+              reason != 'options' &&
+              (Platform.isWindows || Platform.isAndroid) &&
+              ModalRoute.of(context)?.isCurrent == true) {
+            unawaited(
+              openPublicVideo(
+                context,
+                '${series.name} · الحلقة ${index + 1} · رؤيا',
+                alternative,
+              ),
+            );
           }
         },
       );
-    final alternative = royaAlternative(series, index);
+    }
+    final network = failure == 'network';
+
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
@@ -168,15 +193,24 @@ class _ShahidSessionState extends State<_ShahidSession> {
               const Icon(Icons.wifi_off_rounded, size: 48),
               const SizedBox(height: 18),
               Text(
-                'رفض شاهد تشغيل الحلقة على هذا الاتصال',
+                switch (failure) {
+                  'network' ||
+                  'denied' => 'رفض شاهد تشغيل الحلقة على هذا الاتصال',
+                  'region' => 'الحلقة غير متاحة في منطقتك على شاهد',
+                  'server' => 'تعذّر الاتصال بخادم شاهد',
+                  _ => 'خيارات تشغيل الحلقة',
+                },
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: 12),
-              const Text(
-                'صنّف شاهد الاتصال على أنه VPN أو بروكسي. إذا كنت تستخدم أحدهما فأوقفه ثم أعد المحاولة. قد يحدث ذلك أيضًا على شبكة عادية. جرّب نقطة اتصال الهاتف إن أمكن.',
-                textAlign: TextAlign.center,
-              ),
+              Text(switch (failure) {
+                'denied' => 'رفض الخادم طلب الفيديو (403). تحقّق من إتاحة الحلقة لحسابك وشبكتك.',
+                'region' => 'اختر مصدرًا آخر متاحًا في بلدك.',
+                'server' => 'لم يستجب المشغّل المضمّن ولا صفحة الحلقة. حاول مرة أخرى بعد قليل.',
+                'network' => 'صنّف شاهد الاتصال على أنه VPN أو بروكسي. إذا كنت تستخدم أحدهما فأوقفه ثم أعد المحاولة. قد يحدث ذلك أيضًا على شبكة عادية. جرّب نقطة اتصال الهاتف إن أمكن.',
+                _ => 'يمكنك إعادة المحاولة أو البحث عن الحلقة نفسها على القناة الرسمية.',
+              }, textAlign: TextAlign.center),
               const SizedBox(height: 18),
               Wrap(
                 alignment: WrapAlignment.center,
@@ -215,7 +249,9 @@ class _ShahidSessionState extends State<_ShahidSession> {
                   ),
                 ],
               ),
-              if (Platform.isWindows && !direct) ...[
+              if ((network || failure == 'denied') &&
+                  Platform.isWindows &&
+                  !direct) ...[
                 const Divider(height: 32),
                 const Text(
                   'إذا كنت تستخدم بروكسي ويندوز، يمكنك الاتصال بشاهد مباشرة لهذه الحلقة فقط. سيرى الموقع عنوان اتصالك المباشر. لا يغيّر هذا إعدادات ويندوز ولا يوقف VPN.',
@@ -244,12 +280,14 @@ class _PublisherEmbed extends StatefulWidget {
     this.uri, {
     super.key,
     this.direct = false,
-    this.onNetworkDenied,
+    this.onFailure,
+    this.episode,
     this.bind,
   });
   final void Function(InAppWebViewController?)? bind;
   final bool direct;
-  final VoidCallback? onNetworkDenied;
+  final ValueChanged<String>? onFailure;
+  final int? episode;
   final Uri uri;
   @override
   State<_PublisherEmbed> createState() => _EmbedState();
@@ -259,6 +297,7 @@ class _EmbedState extends State<_PublisherEmbed> {
   static final environments = <bool, Future<WebViewEnvironment>>{};
   Timer? probe;
   int generation = 0;
+  int navigation = 0;
   void checkPlayer(InAppWebViewController controller) {
     probe?.cancel();
     final seq = ++generation;
@@ -267,13 +306,19 @@ class _EmbedState extends State<_PublisherEmbed> {
       try {
         final status = await controller.evaluateJavascript(source: shahidProbe);
         if (!mounted || seq != generation || failed) return;
-        if (status == 'network') {
-          widget.onNetworkDenied?.call();
+        if (status is String &&
+            const {'network', 'region', 'server', 'media'}.contains(status)) {
+          widget.onFailure?.call(status);
           return;
         }
         if (status == 'playing') {
           timeout?.cancel();
-          if (loading) setState(() => loading = false);
+          if (loading || slow)
+            setState(() {
+              loading = false;
+              slow = false;
+            });
+          probe = Timer(const Duration(seconds: 8), check);
           return;
         }
         if (status == 'other') return;
@@ -310,11 +355,12 @@ class _EmbedState extends State<_PublisherEmbed> {
     timeout = Timer(const Duration(seconds: 35), () {
       if (mounted && loading)
         setState(() {
-          if (widget.onNetworkDenied == null)
+          if (widget.onFailure == null)
             failed = true;
-          else
-            loading =
-                false; // keep sign-in, consent and manual controls accessible.
+          else {
+            loading = false;
+            slow = true;
+          }
         });
     });
   }
@@ -327,6 +373,7 @@ class _EmbedState extends State<_PublisherEmbed> {
   }
 
   bool failed = false;
+  bool slow = false;
   bool loading = true;
   @override
   Widget build(BuildContext context) => FutureBuilder<WebViewEnvironment>(
@@ -381,14 +428,14 @@ class _EmbedState extends State<_PublisherEmbed> {
               allowsInlineMediaPlayback: true,
             ),
             onLoadStart: (controller, url) {
-              if (widget.onNetworkDenied != null) {
+              if (widget.onFailure != null) {
+                navigation++;
                 generation++;
                 probe?.cancel();
               }
             },
             onLoadStop: (controller, url) async {
-              if (widget.onNetworkDenied != null &&
-                  url?.host == 'shahid.mbc.net') {
+              if (widget.onFailure != null && url?.host == 'shahid.mbc.net') {
                 checkPlayer(controller);
                 return;
               }
@@ -411,12 +458,45 @@ class _EmbedState extends State<_PublisherEmbed> {
 
               if (mounted) setState(() => loading = false);
             },
+            onReceivedHttpError: (_, request, response) {
+              if (!mounted || widget.episode == null) return;
+              final reason = streamFailure(
+                request.url,
+                widget.episode!,
+                response.statusCode,
+              );
+              if (reason == 'denied') {
+                // Allow the provider to explain a 403 before showing generic help.
+                final seq = navigation;
+                Future.delayed(const Duration(seconds: 4), () {
+                  if (mounted && navigation == seq && (loading || slow))
+                    widget.onFailure?.call('denied');
+                });
+              } else if (reason != null) {
+                widget.onFailure?.call(reason);
+              }
+            },
             onReceivedError: (_, request, error) {
+              if (mounted &&
+                  request.isForMainFrame == true &&
+                  widget.onFailure != null) {
+                widget.onFailure!('server');
+                return;
+              }
               if (mounted && request.isForMainFrame == true)
                 setState(() => failed = true);
             },
           ),
           if (clip || widget.uri.host == 'shahid.mbc.net') const MaherCorner(),
+          if (slow)
+            Align(
+              alignment: Alignment.topCenter,
+              child: FilledButton.icon(
+                onPressed: () => widget.onFailure?.call('options'),
+                icon: const Icon(Icons.help_outline),
+                label: const Text('لم يبدأ الفيديو؟ خيارات التشغيل'),
+              ),
+            ),
           if (loading)
             const Align(
               alignment: Alignment.topCenter,

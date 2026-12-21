@@ -3,6 +3,20 @@ import '../lib/models/shahid_catalog.dart';
 import '../lib/models/shahid_playback.dart';
 
 void main() {
+  final molana = shahidSeries.firstWhere((s) => s.slug == 'مولانا');
+  const id = 49923670247148;
+  final stream = Uri.parse(
+    'https://api3.shahid.net/proxy/v2.1/playout/v2/stream/$id',
+  );
+  if (molana.episodes.first.$1 != id ||
+      molana.player(0, embed: false).path.contains('/embed/') ||
+      streamFailure(stream, id, 403) != 'denied' ||
+      streamFailure(stream, id, 503) != 'server' ||
+      streamFailure(stream, id, 401) != null ||
+      streamFailure(stream, id + 1, 403) != null ||
+      streamFailure(stream.replace(host: 'ads.example.com'), id, 503) != null ||
+      royaAlternative(molana, 0) != null)
+    throw StateError('Molana S1E1');
   final arabji = shahidSeries.firstWhere(
     (s) => s.slug == 'العربجي' && s.season == 2,
   );
