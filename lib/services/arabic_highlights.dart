@@ -68,16 +68,68 @@ class ArabicHighlights {
     return result;
   }
 
+  Future<List<ArabicHighlight>> goals(String home, String away) async {
+    final ids = fixtureGoals(
+      await _get(Uri.https('www.btolat.com', '/videos')),
+      home,
+      away,
+    );
+    final rows = <ArabicHighlight>[];
+    for (final id in ids.take(2)) {
+      final item = readPublisher(
+        await _get(Uri.https('www.btolat.com', '/video/$id')),
+        id,
+        allowGoals: true,
+      );
+      if (item != null && item.goals) rows.add(item);
+    }
+    return rows;
+  }
+
+  static bool _refreshing = false;
+  static Future<void> refreshFinished() async {
+    if (_refreshing) return;
+    _refreshing = true;
+    final service = ArabicHighlights();
+    try {
+      await Future.wait(
+        [...broadcasters.keys, 'btolat', 'filgoal'].map((source) async {
+          try {
+            await service.fetch(source, fresh: true);
+          } catch (_) {
+            /* Retry on open. */
+          }
+        }),
+      );
+    } finally {
+      service.client.close();
+      _refreshing = false;
+    }
+  }
+
+  List<ArabicHighlight> cached(String source) => _cache[source]?.$2 ?? const [];
+
   Future<List<ArabicHighlight>> fetch(String key, {bool fresh = false}) async {
     final previous = _cache[key];
     if (!fresh &&
         previous != null &&
         DateTime.now().difference(previous.$1).inMinutes < 10)
       return previous.$2;
-    final list = await (key == 'btolat' ? _publisher() : _channel(key)).timeout(
-      const Duration(seconds: 24),
-    );
-    _cache[key] = (DateTime.now(), list);
-    return list;
+    final list =
+        await (key == 'filgoal'
+                ? _get(Uri.https('www.filgoal.com', '/videos'))
+                      .then(readFilGoal)
+                : key == 'btolat'
+                ? _publisher()
+                : _channel(key))
+            .timeout(const Duration(seconds: 24));
+    // Keep recent clips when a busy matchday pushes them off the front page.
+    final seen = <String>{};
+    final recent = [
+      ...list,
+      ...?_cache[key]?.$2,
+    ].where((c) => seen.add(c.youtube ?? c.page.toString())).take(120).toList();
+    _cache[key] = (DateTime.now(), recent);
+    return recent;
   }
 }

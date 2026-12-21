@@ -49,6 +49,43 @@ void main() {
       readPublisher(article.replaceAll('10M', '1M'), '1') != null ||
       readPublisher(article.replaceAll('تعليق عربي', 'English'), '1') != null)
     throw StateError('Publisher filters');
+  final kickoff = DateTime.utc(2026, 12, 20, 16, 30);
+  const card =
+      '''<div class="vfg_item"><img itemprop="thumbnailUrl" src="https://i.ytimg.com/vi/q8cYJ7AG1v8/hqdefault.jpg"><span itemprop="name">ملخص فوز أرسنال على مانشستر يونايتد 3-2</span><span itemprop="uploadDate">12/21/2026 00:17:17</span></div>''';
+  final clip = readFilGoal(card).single;
+  final other = readPublisher(article, '1')!;
+  final selected = forFixture(
+    [other, clip, clip],
+    'Arsenal',
+    'Man Utd',
+    kickoff,
+  );
+  if (selected.single.youtube != 'q8cYJ7AG1v8' ||
+      selected.single.confirmedArabic ||
+      forFixture([clip, other], 'Arsenal', 'Chelsea', kickoff).isNotEmpty ||
+      forFixture(
+        [clip],
+        'Arsenal',
+        'Man Utd',
+        DateTime.utc(2026, 12, 22),
+      ).isNotEmpty ||
+      !other.matches('Liverpool', 'Tottenham', DateTime.utc(2026, 12, 19, 18)))
+    throw StateError('Fixture isolation');
+  const goal = 'اهداف مباراة ارسنال ومانشستر يونايد (3-2) الدوري الانجليزي';
+  final page = article
+      .replaceAll('ملخص مباراة ليفربول وتوتنهام', goal)
+      .replaceAll('2026-12-19', '2026-12-20');
+  final goals = readPublisher(page, '97275', allowGoals: true)!;
+  if (!goals.goals ||
+      !goals.matches('Arsenal', 'Man Utd', kickoff) ||
+      readPublisher(page, '97275') != null ||
+      fixtureGoals(
+            '<div class="video" data-val="97275"><h3>$goal</h3></div>',
+            'Arsenal',
+            'Man Utd',
+          ).single !=
+          '97275')
+    throw StateError('Separate goals');
   print(
     'Passed tab positions in RTL/LTR, match identity, goal exclusion, Arabic metadata and minimum duration.',
   );

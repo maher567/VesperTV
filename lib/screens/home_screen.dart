@@ -24,6 +24,7 @@ import 'package:provider/provider.dart';
 import '../l10n/l10n.dart';
 import '../models/free_catalog.dart';
 import '../models/roya_catalog.dart';
+import '../models/shahid_catalog.dart';
 import 'roya_library.dart';
 import '../utils/app_store.dart';
 import 'free_library.dart';
@@ -1441,6 +1442,16 @@ class _HomeScreenState extends State<HomeScreen> {
 
   _HomeRow _freeRow(bool series) => _HomeRow(
       series ? HomeRowKind.newShows : HomeRowKind.newMovies, _CardShape.wide, [
+        if (series) for (final t in shahidSeries.take(9))
+          _HomeItem(
+            key: 'shahid:${t.episodes.first.$1}',
+            title: t.name,
+            subtitle: 'شاهد · قد يتطلب اشتراكًا',
+            imageUrl: t.image(0),
+            backdropUrl: t.image(0),
+            description: '${t.episodes.length} حلقة · حسب توفر شاهد في بلدك',
+            open: (ctx) => openShahidTitle(ctx,t),
+          ),
         for (final t in (series ? freeRoyaSeries : royaMovies))
           _HomeItem(
             key: 'roya:${t.id}',

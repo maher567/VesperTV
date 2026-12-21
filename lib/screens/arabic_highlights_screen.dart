@@ -8,6 +8,7 @@ import '../models/arabic_highlight.dart';
 import '../models/sports.dart';
 import '../services/arabic_highlights.dart';
 import 'youtube_playback.dart';
+import 'publisher_player.dart';
 
 class ArabicHighlightsScreen extends StatefulWidget {
   const ArabicHighlightsScreen({super.key, this.game, required this.other});
@@ -27,8 +28,10 @@ class _ArabicState extends State<ArabicHighlightsScreen> {
   @override
   void initState() {
     super.initState();
-    load();
-    timer = Timer.periodic(const Duration(minutes: 10), (_) {
+    load(fresh: widget.game != null);
+    timer = Timer.periodic(Duration(minutes: widget.game == null ? 10 : 1), (
+      _,
+    ) {
       if (mounted &&
           ModalRoute.of(context)?.isCurrent == true &&
           WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed)
@@ -45,7 +48,15 @@ class _ArabicState extends State<ArabicHighlightsScreen> {
 
   Future<void> load({bool fresh = false}) async {
     if (pending > 0) return;
-    final sources = [...broadcasters.keys, 'btolat'];
+    final game = widget.game;
+    final sources = [
+      ...broadcasters.keys,
+      'btolat',
+      if (game != null) ...['filgoal', 'goals'],
+    ];
+    for (final key in sources) {
+      data[key] ??= service.cached(key);
+    }
     setState(() {
       pending = sources.length;
       issues.clear();
@@ -53,7 +64,9 @@ class _ArabicState extends State<ArabicHighlightsScreen> {
     await Future.wait(
       sources.map((source) async {
         try {
-          final rows = await service.fetch(source, fresh: fresh);
+          final rows = source == 'goals' && game != null
+              ? await service.goals(game.home.name, game.away.name)
+              : await service.fetch(source, fresh: fresh);
           if (mounted) data[source] = rows;
         } catch (_) {
           if (mounted) issues.add(source);
@@ -69,7 +82,7 @@ class _ArabicState extends State<ArabicHighlightsScreen> {
       await playYouTubeVideo(context, id, c.title);
       return;
     }
-    await external(c.page!);
+    await playBtolat(context, c.page!);
   }
 
   Future<void> external(Uri url) async {
@@ -129,9 +142,7 @@ class _ArabicState extends State<ArabicHighlightsScreen> {
                     Text(info, style: Theme.of(context).textTheme.bodySmall),
                     const SizedBox(height: 6),
                     Text(
-                      c.youtube != null
-                          ? 'تشغيل في التطبيق'
-                          : 'فتح صفحة الملخص في المتصفح',
+                      'تشغيل في التطبيق',
                       style: TextStyle(
                         color: Theme.of(context).colorScheme.primary,
                       ),
@@ -148,7 +159,7 @@ class _ArabicState extends State<ArabicHighlightsScreen> {
                   icon: const Icon(Icons.open_in_new),
                 )
               else
-                const Icon(Icons.open_in_new),
+                const Icon(Icons.play_circle_outline),
             ],
           ),
         ),
@@ -175,11 +186,8 @@ class _ArabicState extends State<ArabicHighlightsScreen> {
           });
     final matches = game == null
         ? <ArabicHighlight>[]
-        : entries
-              .where(
-                (c) => c.matches(game.home.name, game.away.name, game.start),
-              )
-              .toList();
+        : forFixture(entries, game.home.name, game.away.name, game.start);
+    final arabic = matches.where((c) => c.confirmedArabic && !c.goals);
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
@@ -209,21 +217,26 @@ class _ArabicState extends State<ArabicHighlightsScreen> {
                         runSpacing: 10,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          SizedBox(
-                            width: 320,
-                            child: TextField(
-                              onChanged: (s) => setState(() => query = s),
-                              decoration: const InputDecoration(
-                                prefixIcon: Icon(Icons.search),
-                                hintText: 'ابحث باسم الفريق أو القناة',
-                                border: OutlineInputBorder(),
+                          if (game == null)
+                            SizedBox(
+                              width: 320,
+                              child: TextField(
+                                onChanged: (s) => setState(() => query = s),
+                                decoration: const InputDecoration(
+                                  prefixIcon: Icon(Icons.search),
+                                  hintText: 'ابحث باسم الفريق أو القناة',
+                                  border: OutlineInputBorder(),
+                                ),
                               ),
                             ),
-                          ),
                           OutlinedButton.icon(
                             onPressed: () => widget.other(context),
                             icon: const Icon(Icons.video_library_outlined),
-                            label: const Text('مقاطع أخرى وأهداف'),
+                            label: Text(
+                              game == null
+                                  ? 'مقاطع أخرى وأهداف'
+                                  : 'مقاطع ESPN لهذه المباراة',
+                            ),
                           ),
                         ],
                       ),
@@ -238,34 +251,47 @@ class _ArabicState extends State<ArabicHighlightsScreen> {
                           game.title,
                           style: Theme.of(context).textTheme.titleLarge,
                         ),
-                        if (matches.isEmpty)
+                        if (arabic.isEmpty)
                           Padding(
                             padding: const EdgeInsets.symmetric(vertical: 12),
                             child: Text(
-                              pending > 0 ? 'جارٍ البحث عن ملخص المباراة…' : 'لم نعثر على ملخص عربي مطابق للفريقين وتاريخ المباراة.',
+                              pending > 0 ? 'جارٍ البحث عن ملخص المباراة…' : 'لم يتوفر ملخص عربي مطابق بعد. نعيد البحث كل دقيقة أثناء فتح الصفحة.',
                             ),
                           ),
-                        for (final c in matches) tile(c),
+                        for (final c in arabic) tile(c),
+                        if (matches.any((c) => c.goals)) ...[
+                          const Text('أهداف المباراة بتعليق عربي'),
+                          for (final c in matches.where((c) => c.goals))
+                            tile(c),
+                        ],
+                        if (matches.any((c) => !c.confirmedArabic)) ...[
+                          const Text('ملخص المباراة · لغة التعليق غير مؤكدة'),
+                          for (final c in matches.where(
+                            (c) => !c.confirmedArabic,
+                          ))
+                            tile(c),
+                        ],
                         const Divider(),
                       ],
-                      Text(
-                        game == null ? 'أحدث الملخصات' : 'مباريات أخرى',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
+                      if (game == null)
+                        Text(
+                          'أحدث الملخصات',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
                       if (issues.isNotEmpty)
                         Text(
-                          'تعذّر تحديث ${issues.map((s) => broadcasters[s] ?? "بطولات").join("، ")}',
+                          'تعذّر تحديث ${issues.map((s) => broadcasters[s] ?? (s == "filgoal" ? "في الجول" : "بطولات")).join("، ")}',
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
-                      if (entries.isEmpty && pending == 0)
+                      if (game == null && entries.isEmpty && pending == 0)
                         const Padding(
                           padding: EdgeInsets.all(22),
                           child: Text(
                             'لا توجد ملخصات مطابقة حاليًا. جرّب التحديث أو غيّر البحث.',
                           ),
                         ),
-                      for (final c in entries)
-                        if (!matches.contains(c)) tile(c),
+                      if (game == null)
+                        for (final c in entries) tile(c),
                     ],
                   ),
                 ),

@@ -5,13 +5,14 @@ import '../l10n/l10n.dart';
 import '../models/channel.dart';
 import '../models/free_catalog.dart';
 import '../models/roya_catalog.dart';
+import '../models/shahid_catalog.dart';
 import 'roya_library.dart';
 import 'public_video.dart';
 import '../widgets/game_highlights_sheet.dart' show playTransientChannels;
 
 String freeHeading(bool series) => L10n.code == 'ar'
-    ? (series ? 'مسلسلات مجانية' : 'أفلام مجانية')
-    : (series ? 'Free series' : 'Free movies');
+    ? (series ? 'مكتبة المسلسلات' : 'أفلام مجانية')
+    : (series ? 'Series library' : 'Free movies');
 
 Future<void> openFreeTitle(BuildContext context, FreeTitle title) async {
   final ar = L10n.code == 'ar';
@@ -50,6 +51,9 @@ class FreeLibrary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ar = L10n.code == 'ar';
+    final shahid = shahidSeries
+        .where((t) => series && t.name.contains(query.trim()))
+        .toList();
     final arabicTitles = (series ? freeRoyaSeries : royaMovies)
         .where((t) => t.name.contains(query.trim()))
         .toList();
@@ -68,6 +72,31 @@ class FreeLibrary extends StatelessWidget {
           style: Theme.of(context).textTheme.headlineSmall,
         ),
         const SizedBox(height: 6),
+        if (shahid.isNotEmpty) ...[
+          Text(
+            ar
+                ? 'شاهد · دراما سورية وعربية ومواسم رمضان · قد يتطلب اشتراكًا'
+                : 'Shahid · Regional availability and subscription may apply',
+          ),
+          for (final t in shahid)
+            Card(
+              child: ListTile(
+                title: Text(t.name),
+                subtitle: Text('شاهد · ${t.episodes.length} حلقة'),
+                leading: Image.network(
+                  t.image(0),
+                  width: 74,
+                  height: 54,
+                  cacheWidth: 148,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => const Icon(Icons.tv),
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => openShahidTitle(context, t),
+              ),
+            ),
+          const SizedBox(height: 18),
+        ],
         if (arabicTitles.isNotEmpty) ...[
           Text(
             ar
@@ -102,7 +131,7 @@ class FreeLibrary extends StatelessWidget {
                 : 'Internet Archive classics • Original language',
           ),
         const SizedBox(height: 14),
-        if (titles.isEmpty && arabicTitles.isEmpty)
+        if (titles.isEmpty && arabicTitles.isEmpty && shahid.isEmpty)
           Text(ar ? 'لا توجد نتائج' : 'No results'),
         for (final t in titles)
           Card(

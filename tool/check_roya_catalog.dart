@@ -17,7 +17,7 @@ void main() {
       }
     }
   }
-  if (ids.length != 405 ||
+  if (ids.length != 693 ||
       royaHighlights.length != 7 ||
       royaHighlights.keys.any(ids.contains)) {
     throw StateError('Check title and highlight coverage');

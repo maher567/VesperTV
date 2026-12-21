@@ -14,8 +14,30 @@ import '../models/free_catalog.dart';
 import '../widgets/public_download_dialog.dart';
 
 import '../models/roya_catalog.dart';
+import '../models/shahid_catalog.dart';
 import '../services/storage_service.dart';
 import 'public_video.dart';
+import 'publisher_player.dart';
+
+Future<void> openShahidTitle(BuildContext context, ShahidSeries title) async {
+  final viewer = context.read<StorageService>().getActiveViewerId();
+  await Navigator.push<void>(
+    context,
+    MaterialPageRoute(
+      builder: (_) => _Episodes(
+        title.name,
+        title.image(0),
+        'maher.rating.$viewer.shahid.${title.episodes.first.$1}',
+        List.generate(
+          title.episodes.length,
+          (i) => MapEntry(i, 'الحلقة ${i + 1}'),
+        ),
+        (ctx, entry) => playShahid(ctx, title, entry.key),
+        shahid: title,
+      ),
+    ),
+  );
+}
 
 Future<void> openRoyaTitle(BuildContext context, RoyaTitle title) async {
   if (title.episodes.length == 1) {
@@ -77,11 +99,13 @@ class _Episodes extends StatefulWidget {
     this.entries,
     this.play, {
     this.archive,
+    this.shahid,
   });
   final String name, cover, ratingKey;
   final List<MapEntry<int, String>> entries;
   final Future<void> Function(BuildContext, MapEntry<int, String>) play;
   final List<ArchiveVideo>? archive;
+  final ShahidSeries? shahid;
   @override
   State<_Episodes> createState() => _EpisodesState();
 }
@@ -181,6 +205,7 @@ class _EpisodesState extends State<_Episodes> {
     final info = episodeDetails[item.key];
     final archive = widget.archive?[index];
     final artwork =
+        widget.shahid?.image(index) ??
         archive?.cover ??
         (info == null || info.$3.isEmpty
             ? widget.cover
@@ -231,7 +256,10 @@ class _EpisodesState extends State<_Episodes> {
                             vertical: 3,
                           ),
                           child: Text(
-                            info?.$1 ?? archiveDurations[archive?.file] ?? '—',
+                            widget.shahid?.duration(index) ??
+                                info?.$1 ??
+                                archiveDurations[archive?.file] ??
+                                '—',
                             textDirection: TextDirection.ltr,
                             style: const TextStyle(color: Colors.white),
                           ),
@@ -278,26 +306,27 @@ class _EpisodesState extends State<_Episodes> {
               ),
             ),
           ),
-          PositionedDirectional(
-            end: 4,
-            bottom: 6,
-            child: IconButton(
-              tooltip: archive == null
-                  ? 'التحقق من توفر التنزيل الرسمي'
-                  : 'تنزيل الحلقة',
-              onPressed: checking == null ? () => download(item.key) : null,
-              icon: checking == item.key
-                  ? const SizedBox.square(
-                      dimension: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : Icon(
-                      archive == null
-                          ? Icons.cloud_queue
-                          : Icons.download_outlined,
-                    ),
+          if (widget.shahid == null)
+            PositionedDirectional(
+              end: 4,
+              bottom: 6,
+              child: IconButton(
+                tooltip: archive == null
+                    ? 'التحقق من توفر التنزيل الرسمي'
+                    : 'تنزيل الحلقة',
+                onPressed: checking == null ? () => download(item.key) : null,
+                icon: checking == item.key
+                    ? const SizedBox.square(
+                        dimension: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Icon(
+                        archive == null
+                            ? Icons.cloud_queue
+                            : Icons.download_outlined,
+                      ),
+              ),
             ),
-          ),
         ],
       ),
     );
@@ -352,7 +381,12 @@ class _EpisodesState extends State<_Episodes> {
                               ),
                           ],
                         ),
-                        if (widget.archive == null)
+                        if (widget.shahid != null)
+                          const Text(
+                            'شاهد · قد يتطلب اشتراكًا بحسب البلد والحلقة',
+                            style: TextStyle(fontSize: 12),
+                          )
+                        else if (widget.archive == null)
                           const Text(
                             'أعداد المشاهدات المتاحة وقت إعداد المكتبة',
                             style: TextStyle(fontSize: 12),

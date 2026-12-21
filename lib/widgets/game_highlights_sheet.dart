@@ -231,14 +231,8 @@ class _HighlightsMenuState extends State<_HighlightsMenu> {
                     tr('No highlights yet. The leagues usually post them within a few hours after the game.'),
                     style: const TextStyle(color: Colors.white70)),
               ),
-              if (widget.game.league.soccer)
-                TvMenuTile(
-                    autofocus: true,
-                    icon: Icons.sports_soccer,
-                    title: footballLabel,
-                    onTap: () => showOtherClips(context, game: widget.game)),
               TvMenuTile(
-                  autofocus: !widget.game.league.soccer,
+                  autofocus: true,
                   icon: Icons.close,
                   title: tr('Close'),
                   onTap: () => Navigator.of(context).pop()),

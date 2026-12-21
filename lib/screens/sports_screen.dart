@@ -1,3 +1,4 @@
+import '../services/arabic_highlights.dart';
 import '../widgets/glass_menu.dart';
 import '../widgets/baked_backdrop.dart';
 import '../widgets/gold_tag.dart';
@@ -763,6 +764,12 @@ class _SportsScreenState extends State<SportsScreen> with RouteAware {
     final error = games.isNotEmpty ? null : _service.lastError ??
         (incomplete ? tr('Some scores could not be loaded. Check the connection.') : null);
     final gamesSig = _gamesSig(games);
+    final unfinished = {for (final g in _games)
+      if (g.league.soccer && g.state != GameState.post) (g.league.id, g.id)};
+    if (games.any((g) => g.state == GameState.post &&
+        unfinished.contains((g.league.id, g.id)))) {
+      unawaited(ArabicHighlights.refreshFinished());
+    }
     // The 30 s poll: nothing new (no score, no clock) = no rebuild of the
     // whole page (it landed in the middle of remote steps).
     final unchanged = silent &&

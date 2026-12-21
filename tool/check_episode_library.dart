@@ -9,7 +9,7 @@ void main() {
   final duration = RegExp(r'^\d+:[0-5]\d$');
   final ids = freeRoyaSeries.expand((t) => t.episodes.keys).toList();
   if (freeRoyaSeries.any((t) => t.id == 2090) ||
-      ids.length != 371 ||
+      ids.length != 659 ||
       episodeDetails[112016]?.$1 != '47:57') {
     throw StateError('Check free title coverage');
   }
