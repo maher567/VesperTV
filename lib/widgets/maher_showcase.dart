@@ -18,6 +18,7 @@ class FeatureSlide {
     this.name,
     this.detail,
     this.open, {
+    this.seriesId,
     this.image,
     this.art,
     this.pitch = false,
@@ -25,6 +26,7 @@ class FeatureSlide {
     this.action = 'عرض الحلقات',
   });
   final String name, detail, action;
+  final int? seriesId;
   final String? image;
   final Widget? art;
   final bool pitch;
@@ -43,6 +45,7 @@ class MaherShowcase extends StatefulWidget {
     final width = MediaQuery.sizeOf(ctx).width < 700 ? 960 : 1280;
     final slides = <FeatureSlide>[];
     for (final (i, show) in shows.indexed) {
+      slides.add(show);
       if (i.isEven && i ~/ 2 < worldScenes.length) {
         final scene = worldScenes[i ~/ 2];
         slides.add(
@@ -56,7 +59,6 @@ class MaherShowcase extends StatefulWidget {
           ),
         );
       }
-      slides.add(show);
     }
     return MaherShowcase(slides, height: height);
   }
@@ -70,6 +72,8 @@ class MaherShowcase extends StatefulWidget {
             s.name,
             'رؤيا  •  ${s.episodes.length} حلقة',
             () => openRoyaTitle(ctx, s),
+            seriesId: s.id,
+            action: "تشغيل أول حلقة",
             image:
                 MediaQuery.sizeOf(ctx).width *
                         MediaQuery.devicePixelRatioOf(ctx) >
@@ -82,6 +86,8 @@ class MaherShowcase extends StatefulWidget {
           s.name,
           'شاهد  •  قد يتطلب اشتراكًا',
           () => openShahidTitle(ctx, s),
+          seriesId: s.episodes.first.$1,
+          action: "تشغيل أول حلقة",
           image: s.image(0),
           color: maherRose,
         ),
@@ -272,6 +278,17 @@ class _ShowcaseState extends State<MaherShowcase> {
                             ),
                           ),
                         ),
+                        if (item.seriesId != null)
+                          const DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [Colors.transparent, Color(0x99050912)],
+                                stops: [.35, 1],
+                              ),
+                            ),
+                          ),
                         if (item.art != null)
                           CustomPaint(
                             painter: _FeatureLines(item.color, item.pitch),
@@ -390,7 +407,9 @@ class _ShowcaseState extends State<MaherShowcase> {
                     child: Material(
                       type: MaterialType.transparency,
                       child: InkWell(
-                        onTap: item.open,
+                        onTap: item.seriesId == null
+                            ? item.open
+                            : () => playLibraryEpisode(ctx, item.seriesId!, 0),
                         focusColor: Colors.white12,
                         child: GestureDetector(
                           onHorizontalDragEnd: (e) {
@@ -401,6 +420,34 @@ class _ShowcaseState extends State<MaherShowcase> {
                       ),
                     ),
                   ),
+                  if (item.seriesId case final id?)
+                    Positioned(
+                      left: 10,
+                      top: 6,
+                      child: SizedBox(
+                        width: math.min(w * .4, 165.0),
+                        height: math.min(h * .36, 46.0),
+                        child: FittedBox(
+                          alignment: Alignment.centerLeft,
+                          fit: BoxFit.scaleDown,
+                          child: Row(
+                            children: [
+                              TextButton.icon(
+                                style: TextButton.styleFrom(
+                                  backgroundColor: Colors.black54,
+                                  foregroundColor: Colors.white,
+                                ),
+                                onPressed: item.open,
+                                icon: const Icon(Icons.info_outline, size: 18),
+                                label: const Text('التفاصيل'),
+                              ),
+                              const SizedBox(width: 6),
+                              SaveSeriesButton(id),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
                   if (widget.slides.length > 1)
                     Positioned(
                       left: 12,

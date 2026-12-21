@@ -25,6 +25,7 @@ import 'package:provider/provider.dart';
 import '../l10n/l10n.dart';
 import '../models/free_catalog.dart';
 import '../models/roya_catalog.dart';
+import '../models/series_shelf.dart';
 import '../models/shahid_catalog.dart';
 import 'roya_library.dart';
 import '../utils/app_store.dart';
@@ -433,7 +434,7 @@ class _HomeScreenState extends State<HomeScreen> {
       return;
     }
     final rows = <HomeRowKind, _HomeRow?>{
-      for (final row in _rows) row.kind: row,
+      ..._primaryRows,
       ..._continueRows(),
     };
     _apply(_loadId, rows, focusFirst: false, done: true);
@@ -462,6 +463,8 @@ class _HomeScreenState extends State<HomeScreen> {
     _playlists = context.read<PlaylistManager>()
       ..addListener(_playlistsChanged);
     _categorySig = _playlists!.homeCategoriesSig();
+    _seriesStorage = context.read<StorageService>();
+    _seriesStorage.libraryChanges.addListener(_shelvesChanged);
     WatchList.instance.changes.addListener(_watchListChanged);
     HomeScreen.rootPill.addListener(_rootPillChanged);
     // The pill's PiP slot comes and goes with the window.
@@ -478,7 +481,7 @@ class _HomeScreenState extends State<HomeScreen> {
           context.read<ArchiveService>().refreshHistoryDetails(onProgress: () {
         if (!mounted) return;
         final rows = <HomeRowKind, _HomeRow?>{
-          for (final row in _rows) row.kind: row,
+          ..._primaryRows,
           ..._continueRows(),
         };
         _apply(_loadId, rows, focusFirst: false, done: !_loading);
@@ -529,6 +532,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _playback.removeListener(_historyChanged);
     // _miniHistory keeps running: the channel plays on behind TV (Back).
     _miniTimer?.cancel();
+    _seriesStorage.libraryChanges.removeListener(_shelvesChanged);
     WatchList.instance.changes.removeListener(_watchListChanged);
     HomeRows.editedElsewhere.removeListener(_rowsEdited);
     RecordingService.instance.removeListener(_recordingsChanged);
@@ -756,7 +760,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) return;
       _apply(
           _loadId,
-          {for (final row in _rows) row.kind: row},
+          _primaryRows,
           focusFirst: false,
           done: !_loading);
     }));
@@ -941,7 +945,10 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() {
       _rows = [
         for (final k in _rowsConfig.visible)
-          if (k == HomeRowKind.collections)
+          if (k == HomeRowKind.newShows) ...[
+            if (byKind[k] case final r? when r.items.isNotEmpty) r,
+            ..._seriesShelves(),
+          ] else if (k == HomeRowKind.collections)
             ..._collectionRows()
           else if (k == HomeRowKind.hubRows)
             ..._hubHomeRows()
@@ -962,7 +969,9 @@ class _HomeScreenState extends State<HomeScreen> {
           : _row.clamp(0, _rows.isEmpty ? 0 : _rows.length - 1);
       // A collection tile taken off Home leaves the hero.
       if (_focused?.key case final key?
-          when key.startsWith('col:') ||
+          when key.startsWith('saved:') ||
+              key.startsWith('recent-series:') ||
+              key.startsWith('col:') ||
               key.startsWith('hub:') ||
               key.startsWith('cat|')) {
         final key = _focused!.key;
@@ -1390,7 +1399,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (sig == _recordingsSig) return;
     _recordingsSig = sig;
     final rows = <HomeRowKind, _HomeRow?>{
-      for (final row in _rows) row.kind: row,
+      ..._primaryRows,
       HomeRowKind.recordings: _recordingsRow(),
     };
     _apply(_loadId, rows, focusFirst: false, done: !_loading);
@@ -1439,6 +1448,74 @@ class _HomeScreenState extends State<HomeScreen> {
           },
         ),
     ]);
+  }
+
+  late final StorageService _seriesStorage;
+
+  // Derived shelves share the series row settings. They must never replace
+  // the catalogue when recordings, episodes or the active library change.
+  Map<HomeRowKind, _HomeRow?> get _primaryRows => {
+    for (final row in _rows)
+      if (row.kind != HomeRowKind.newShows || row.id == row.kind.id)
+        row.kind: row,
+  };
+
+  void _shelvesChanged() {
+    if (mounted) {
+      _apply(_loadId, _primaryRows, focusFirst: false, done: !_loading);
+    }
+  }
+
+  Iterable<_HomeRow> _seriesShelves() sync* {
+    if (kAppStoreBinary || context.read<AppPreferences>().hideShows) return;
+    final saved = [
+      for (final key in _seriesStorage.libraryShelf(saved: true))
+        if (LibrarySeries.all[int.tryParse(key)] case final t?)
+          _HomeItem(
+            key: 'saved:${t.id}',
+            title: t.name,
+            imageUrl: t.cover,
+            backdropUrl: t.cover,
+            subtitle: '${t.episodes.length} حلقة',
+            open: (ctx) => t.shahid == null
+                ? openRoyaTitle(ctx, t.roya!)
+                : openShahidTitle(ctx, t.shahid!),
+          ),
+    ];
+    final recent = [
+      for (final (t, i) in recentEpisodes(
+        _seriesStorage.libraryShelf(saved: false),
+      ))
+        _HomeItem(
+          key: 'recent-series:${t.id}',
+          title: '${t.name} · الحلقة ${i + 1}',
+          imageUrl: t.shahid?.image(i) ?? t.cover,
+          backdropUrl: t.cover,
+          subtitle: 'تشغيل الحلقة من البداية',
+          open: (ctx) => playLibraryEpisode(ctx, t.id, i),
+          removeFromHistory: () async {
+            final list = _seriesStorage.libraryShelf(saved: false).toList()
+              ..removeWhere((entry) => entry.startsWith('${t.id}:'));
+            await _seriesStorage.writeLibraryShelf(list, saved: false);
+          },
+        ),
+    ];
+    if (recent.isNotEmpty)
+      yield _HomeRow(
+        HomeRowKind.newShows,
+        _CardShape.wide,
+        recent,
+        id: 'recent-series',
+        title: 'آخر الحلقات المفتوحة',
+      );
+    if (saved.isNotEmpty)
+      yield _HomeRow(
+        HomeRowKind.newShows,
+        _CardShape.wide,
+        saved,
+        id: 'saved-series',
+        title: 'مسلسلاتي المفضلة',
+      );
   }
 
   _HomeRow _freeRow(bool series) => _HomeRow(

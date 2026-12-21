@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart'
-    show debugPrint, setEquals, visibleForTesting;
+    show debugPrint, setEquals, visibleForTesting, ValueNotifier;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -4443,6 +4443,26 @@ class StorageService {
   /// `deleteViewerData`'s single "ends with the viewer suffix" sweep still
   /// finds it regardless of which playlist it belongs to.
   String _vkp(String base, String playlistId) => _vk('${base}_$playlistId');
+
+  final libraryChanges = ValueNotifier<int>(0);
+
+  List<String> libraryShelf({required bool saved}) =>
+      _prefs.getStringList(
+        _vk(saved ? 'maher.savedSeries' : 'maher.recentEpisodes'),
+      ) ??
+      const [];
+
+  Future<bool> writeLibraryShelf(
+    List<String> values, {
+    required bool saved,
+  }) async {
+    final ok = await _prefs.setStringList(
+      _vk(saved ? 'maher.savedSeries' : 'maher.recentEpisodes'),
+      values,
+    );
+    libraryChanges.value++;
+    return ok;
+  }
 
   String getActiveViewerId() => _activeViewerId;
 
