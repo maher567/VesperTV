@@ -71,6 +71,7 @@ class VideoPlayerPane extends StatelessWidget {
       this.fit = VideoFit.fit,
       this.showBadges = false,
       this.fullScreen = false,
+      this.retryFocusNode,
       this.switchButtonFocusNode});
 
   /// The full-screen player: the radio screen (an audio-only channel)
@@ -108,6 +109,9 @@ class VideoPlayerPane extends StatelessWidget {
   /// non-autofocusing node — those have no such handling and shouldn't
   /// steal focus for an errored preview tile anyway.
   final FocusNode? switchButtonFocusNode;
+
+  /// Only provided for a terminal, transient live error in PlayerScreen.
+  final FocusNode? retryFocusNode;
 
   /// Sizes the video for [fit] (black bars, stretched, cropped or zoomed).
   /// The same widgets every time, so a new mode never recreates the
@@ -148,7 +152,8 @@ class VideoPlayerPane extends StatelessWidget {
       ));
     }
 
-    if (playback.error != null) {
+    final error = playback.error;
+    if (error != null) {
       // Reached only once this playlist's own connection attempt *and*
       // its backup servers (see PlaylistProfile.backupServers) have both
       // already failed — a manually-linked channel on another playlist
@@ -172,13 +177,33 @@ class VideoPlayerPane extends StatelessWidget {
               // An event channel opened before its event: when it starts,
               // not the provider's 404.
               Text(
-                  eventNotStartedMessage(channel.name, playback.error!) ??
-                      friendlyPlaybackError(playback.error!),
+                  eventNotStartedMessage(channel.name, error) ??
+                      friendlyPlaybackError(error),
                   textAlign: TextAlign.center),
+              if (retryFocusNode != null) ...[
+                const SizedBox(height: 16),
+                _PlaybackErrorButton(
+                  key: const ValueKey('retry-live'),
+                  focusNode: retryFocusNode,
+                  icon: Icons.refresh,
+                  label: tr('Try again'),
+                  onPressed: () {
+                    // Reload clears the error synchronously, before the next
+                    // frame removes the button. Ignore queued taps and OKs.
+                    if (playback.currentChannel == channel &&
+                        playback.error == error &&
+                        playback.reconnectStatus == null &&
+                        !playback.switching) {
+                      unawaited(playback.reloadCurrentChannel());
+                    }
+                  },
+                ),
+              ],
               if (linkedChannel != null) ...[
                 const SizedBox(height: 16),
-                _SwitchToLinkedChannelButton(
+                _PlaybackErrorButton(
                   focusNode: switchButtonFocusNode,
+                  takeFocus: retryFocusNode == null,
                   label: tr('Switch to {p}: {name}', {
                     'p': context
                         .read<PlaylistManager>()
@@ -196,7 +221,7 @@ class VideoPlayerPane extends StatelessWidget {
                   style: const TextStyle(fontSize: 12, color: Colors.white70)),
               const SizedBox(height: 4),
               Text(
-                playback.error!,
+                error,
                 textAlign: TextAlign.center,
                 maxLines: 8,
                 overflow: TextOverflow.ellipsis,
@@ -361,21 +386,27 @@ class VideoPlayerPane extends StatelessWidget {
 /// autofocus flag has nothing to preempt at that point. Falls back to an
 /// owned, non-autofocusing node when none is supplied, for this pane's
 /// small inline preview instances that have no need for any of this.
-class _SwitchToLinkedChannelButton extends StatefulWidget {
-  const _SwitchToLinkedChannelButton(
-      {required this.label, required this.onPressed, this.focusNode});
+class _PlaybackErrorButton extends StatefulWidget {
+  const _PlaybackErrorButton(
+      {super.key,
+      required this.label,
+      required this.onPressed,
+      this.icon = Icons.swap_horiz,
+      this.takeFocus = true,
+      this.focusNode});
+
+  final IconData icon;
+  final bool takeFocus;
 
   final String label;
   final VoidCallback onPressed;
   final FocusNode? focusNode;
 
   @override
-  State<_SwitchToLinkedChannelButton> createState() =>
-      _SwitchToLinkedChannelButtonState();
+  State<_PlaybackErrorButton> createState() => _PlaybackErrorButtonState();
 }
 
-class _SwitchToLinkedChannelButtonState
-    extends State<_SwitchToLinkedChannelButton> {
+class _PlaybackErrorButtonState extends State<_PlaybackErrorButton> {
   FocusNode? _ownedFocusNode;
   FocusNode get _focusNode =>
       widget.focusNode ??
@@ -384,9 +415,10 @@ class _SwitchToLinkedChannelButtonState
   @override
   void initState() {
     super.initState();
-    if (widget.focusNode != null) {
-      WidgetsBinding.instance
-          .addPostFrameCallback((_) => widget.focusNode!.requestFocus());
+    if (widget.takeFocus && widget.focusNode != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.focusNode?.requestFocus();
+      });
     }
   }
 
@@ -400,7 +432,7 @@ class _SwitchToLinkedChannelButtonState
   Widget build(BuildContext context) {
     return FilledButton.icon(
       focusNode: _focusNode,
-      icon: const Icon(Icons.swap_horiz),
+      icon: Icon(widget.icon),
       label: Text(widget.label),
       onPressed: widget.onPressed,
     );
