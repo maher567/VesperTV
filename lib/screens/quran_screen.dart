@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import '../widgets/maher_showcase.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
@@ -625,15 +624,6 @@ class _QuranState extends State<QuranScreen> {
             bottom: false,
             child: CustomScrollView(
               slivers: [
-                if(q.isEmpty && filter==0)
-                  SliverToBoxAdapter(child:Padding(padding:const EdgeInsets.fromLTRB(18,6,18,14),
-                    child:MaherShowcase([
-                      for(final n in [1,18,36,55,67])
-                        FeatureSlide('سورة ${surahs[n-1].$1}',rec.reader,()=>_play(n),
-                          action:'استمع الآن',color:_gold,
-                          art:const Icon(Icons.menu_book_rounded,size:140,color:_gold)),
-                    ],height:(MediaQuery.sizeOf(context).height*.25).clamp(150.0,280.0)))),
-
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(18, 6, 18, 14),

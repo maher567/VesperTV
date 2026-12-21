@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 
 import '../models/sports.dart';
+import '../utils/time_format.dart';
+import 'team_match_card.dart';
 
 class SeriesTile extends StatelessWidget {
   const SeriesTile(
@@ -113,110 +115,171 @@ class MatchTile extends StatelessWidget {
   final bool hideScores;
   final VoidCallback open, options, highlights;
 
-  Widget team(SportsTeam t) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 4),
-    child: Row(
-      children: [
-        if (t.logoUrl case final url?)
-          CachedNetworkImage(
-            imageUrl: url,
-            width: 24,
-            height: 24,
-            memCacheWidth: 72,
-            fit: BoxFit.contain,
-            errorWidget: (_, __, ___) => const Icon(
-              Icons.shield_outlined,
-              size: 22,
-              color: Colors.white60,
-            ),
+  // The two-column grid supplies the width. Keep the original Sports
+  // face, glass and team colours, scaling the crests with the available space.
+  Widget _matchup(TeamCardColors colors) {
+    final first = game.first.score;
+    final second = game.second.score;
+    final hasScore =
+        !hideScores &&
+        game.state != GameState.pre &&
+        first != null &&
+        first.isNotEmpty &&
+        second != null &&
+        second.isNotEmpty;
+    final status = switch (game.state) {
+      GameState.pre => TimeFormat.hm.format(game.start.toLocal()),
+      GameState.live => game.statusText.isEmpty ? 'مباشر' : game.statusText,
+      GameState.post => 'انتهت المباراة',
+    };
+    return LayoutBuilder(
+      builder: (context, box) {
+        final logo = (box.maxWidth * .21).clamp(34.0, 86.0);
+        final code = (box.maxWidth * .047).clamp(10.0, 16.0);
+        // The background paints game.first on the physical left, even in RTL.
+        return Directionality(
+          textDirection: TextDirection.ltr,
+          child: TeamCardFace(
+            game: game,
+            colors: colors,
+            middle: hasScore ? '$first – $second' : status,
+            sub: hasScore ? status : null,
+            logoSize: logo,
+            codeSize: code,
+            middleSize: (box.maxWidth * .094).clamp(17.0, 36.0),
           ),
-        const SizedBox(width: 5),
-        Expanded(
-          child: Text(
-            t.name,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.w600,
-              fontSize: 13,
-            ),
-          ),
-        ),
-        if (!hideScores && game.state != GameState.pre && t.score != null)
-          Text(
-            ' ${t.score}',
-            style: const TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-      ],
-    ),
-  );
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final live = game.state == GameState.live;
     final recap = game.state == GameState.post && game.league.soccer;
-    final color = live ? const Color(0xffff8597) : const Color(0xff89e4c8);
-    return Material(
+    final colors = TeamCardColors.of(game) ?? TeamCardColors.plain;
+    final face = Material(
       color: const Color(0xff162329),
       clipBehavior: Clip.antiAlias,
-      borderRadius: BorderRadius.circular(15),
-      child: InkWell(
-        focusNode: focusNode,
-        onTap: open,
-        onLongPress: options,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(9, 10, 9, 2),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                game.league.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: color,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 5),
-              if (game.isEventOnly)
-                Text(game.title, maxLines: 3, overflow: TextOverflow.ellipsis)
-              else ...[
-                team(game.first),
-                team(game.second),
-              ],
-              const Divider(color: Colors.white12, height: 10),
-              Text(
-                game.state == GameState.pre
-                    ? TimeOfDay.fromDateTime(game.start.toLocal())
-                          .format(context)
-                    : live
-                    ? 'مباشر · ${game.statusText}'
-                    : 'انتهت المباراة',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white70, fontSize: 12),
-              ),
-              TextButton(
-                onPressed: recap ? highlights : options,
-                style: TextButton.styleFrom(
-                  foregroundColor: color,
-                  padding: EdgeInsets.zero,
-                ),
-                child: Text(
-                  recap ? 'عرض الملخص' : 'التفاصيل',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
+      borderRadius: BorderRadius.circular(16),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: TeamMatchBackground(
+              colors: colors,
+              game: game.isEventOnly ? null : game,
+              bands: true,
+            ),
           ),
-        ),
+          Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              focusNode: focusNode,
+              onTap: open,
+              onLongPress: options,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(10, 9, 10, 2),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            game.league.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        if (live)
+                          const Padding(
+                            padding: EdgeInsetsDirectional.only(start: 4),
+                            child: Icon(
+                              Icons.circle,
+                              size: 8,
+                              color: Colors.redAccent,
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    if (game.isEventOnly) ...[
+                      Text(
+                        game.title,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        game.state == GameState.pre
+                            ? TimeFormat.hm.format(game.start.toLocal())
+                            : live
+                            ? 'مباشر · ${game.statusText}'
+                            : 'انتهت المباراة',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ] else
+                      Tooltip(
+                        message: '${game.first.name} · ${game.second.name}',
+                        triggerMode: TooltipTriggerMode.manual,
+                        child: _matchup(colors),
+                      ),
+                    TextButton(
+                      onPressed: recap ? highlights : options,
+                      style: TextButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        padding: EdgeInsets.zero,
+                      ),
+                      child: Text(
+                        recap ? 'عرض الملخص' : 'التفاصيل',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
+    );
+    return ListenableBuilder(
+      listenable: focusNode,
+      child: face,
+      builder: (context, child) {
+        final focused = focusNode.hasFocus;
+        return TeamCardSweep(
+          focused: focused,
+          radius: 16,
+          child: DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: focused
+                    ? Theme.of(context).colorScheme.primary
+                    : Colors.white.withValues(alpha: .14),
+                width: focused ? 1.5 : 1,
+              ),
+            ),
+            child: child,
+          ),
+        );
+      },
     );
   }
 }
