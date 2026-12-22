@@ -3243,6 +3243,19 @@ class _TvHomeScreenState extends State<TvHomeScreen>
   /// lives in More (owner, 2026-12-08: Move to More).
   FocusNode _landingNode([String? tab]) {
     tab ??= _tab;
+    // TV opens from Home's menu and has no focus node in the tab bar.
+    // Focus the menu owner without activating it. A reordered column may
+    // not have built Home yet, and Home can also be hidden.
+    if (tab == 'TV' && !_compact) {
+      final home = _tabFocusNode('Home');
+      if (_focusNodeBuilt(home) && home.canRequestFocus) return home;
+      if (_topPill) return _tabFocusNode(_moreNodeKey);
+      for (final (id, _) in _columnTabs()) {
+        final node = _columnNode(id);
+        if (_focusNodeBuilt(node) && node.canRequestFocus) return node;
+      }
+      return _columnNode('search');
+    }
     // The tabs column (Main tabs = column) is 1.0.75's: every tab its own
     // row, no On Demand, no More (owner, 2026-12-10).
     if (!_topPill) return _tabFocusNode(tab);
