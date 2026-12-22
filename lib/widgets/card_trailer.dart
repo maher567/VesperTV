@@ -5,14 +5,13 @@ import 'package:provider/provider.dart';
 
 import '../l10n/l10n.dart';
 import '../models/archive_models.dart';
-import '../models/trailer.dart';
 import '../services/app_preferences.dart';
 import '../services/apple_trailers.dart';
 import '../services/archive_service.dart';
 import '../services/storage_service.dart';
 import '../services/trailer_service.dart';
-import '../services/youtube_streams.dart';
 import '../services/tv_pip.dart';
+import '../utils/app_store.dart';
 import '../utils/desktop_platform.dart' show isAppleTv, isIosTarget;
 import 'detail_trailer.dart';
 
@@ -38,11 +37,7 @@ class CardTrailer extends StatefulWidget {
   static bool enabledIn(BuildContext context) =>
       context.read<AppPreferences?>()?.cardTrailers ?? false;
 
-  /// [find] with the viewer's add-ons and TMDB key.
-  /// Whether [findIn] can ever find one here: never on Apple TV / App Store
-  /// builds (YouTube's own files are off there), so the slideshow leaves
-  /// Play / Pause to its Play button.
-  static bool get canFind => YouTubeStreams.supported;
+  static bool get canFind => !appStoreBuild && !isAppleTv;
 
   static Future<Uri?> findIn(
       BuildContext context, ArchiveMeta meta, ArchiveSource source,
@@ -52,10 +47,6 @@ class CardTrailer extends StatefulWidget {
     return find(meta, source, addons: addons, tmdbKey: tmdbKey, large: large);
   }
 
-  /// The trailer file for [meta], or null: the title page's lookup in its
-  /// quick form ([TrailerService.resolve] `quick`), and only files our player opens
-  /// (a YouTube trailer's own file, or an add-on's direct link). YouTube's
-  /// web player in a card is too heavy for a TV box.
   static Future<Uri?> find(ArchiveMeta meta, ArchiveSource source,
       {required List<ArchiveSource> addons,
       required String tmdbKey,
@@ -64,38 +55,9 @@ class CardTrailer extends StatefulWidget {
     final found =
         await _resolve(meta, source, addons: addons, tmdbKey: tmdbKey);
     if (found == null) return null;
-    final youtube = TrailerLinks.videoId(found.toString());
-    if (youtube == null) return found;
-    if (!YouTubeStreams.supported) return null;
-    final file = await fileFor(youtube, large: large);
-    if (file == null) tellIfYouTubeBlocked();
-    return file;
+    return TrailerService.isDirect(found) ? found : null;
   }
 
-  /// A YouTube trailer's own file: [large] = the HD playlist, for a player as
-  /// wide as the screen (the What's New slideshow; owner, 2026-12-01 on the
-  /// Homatics: "quality is bad" with the 360p file), else the small file that
-  /// starts at once (cards).
-  @visibleForTesting
-  static Future<Uri?> fileFor(String youtubeId, {bool large = false}) async {
-    if (debugStream case final fake?) {
-      final stream = await fake(youtubeId);
-      return large ? stream?.large : stream?.small;
-    }
-    if (large) return (await YouTubeStreams.instance.resolve(youtubeId))?.large;
-    return YouTubeStreams.instance.resolveSmall(youtubeId);
-  }
-
-  /// Tests: YouTube's answer for a trailer id.
-  @visibleForTesting
-  static Future<YouTubeTrailerStream?> Function(String id)? debugStream;
-
-  /// The What's New slideshow's trailers ([HubSpotlight.findTrailer]),
-  /// everywhere now (owner, 2026-12-01): Android and computers as [findIn];
-  /// Apple TV = Apple's own preview of a film ([AppleTrailers]: tvOS has no
-  /// web view for YouTube); iPhone / iPad = the trailer's YouTube link, which
-  /// [TrailerVideo] plays in YouTube's embedded player (YouTube's own files
-  /// are off on every Apple build, the embedded player is allowed).
   static bool get canFindForSlides => canFind || isAppleTv || isIosTarget;
 
   /// Whether a slide of [meta] can have one here: Apple TV's previews are
@@ -115,14 +77,9 @@ class CardTrailer extends StatefulWidget {
             .previewFor(title: meta.name, year: int.tryParse(meta.year ?? ''));
         if (preview != null) return preview;
       }
-      // An add-on's own direct trailer file plays too; a YouTube link can't.
-      final found =
-          await _resolve(meta, source, addons: addons, tmdbKey: tmdbKey);
-      return found == null || TrailerLinks.videoId(found.toString()) != null
-          ? null
-          : found;
     }
-    return _resolve(meta, source, addons: addons, tmdbKey: tmdbKey);
+    final found = await _resolve(meta, source, addons: addons, tmdbKey: tmdbKey);
+    return TrailerService.isDirect(found) ? found : null;
   }
 
   static Future<Uri?> _resolve(ArchiveMeta meta, ArchiveSource source,
@@ -158,9 +115,6 @@ class _CardTrailerState extends State<CardTrailer> {
     if (!mounted || _done) return;
     if (failed) {
       debugPrint('Trailer: card file failed');
-      if (TrailerLinks.videoId(widget.uri.toString()) case final id?) {
-        YouTubeStreams.instance.forget(id);
-      }
     }
     setState(() => _done = true);
     // After the fade back to the backdrop.

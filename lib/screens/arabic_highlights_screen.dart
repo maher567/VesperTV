@@ -2,13 +2,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../models/arabic_highlight.dart';
 import '../models/sports.dart';
 import '../services/arabic_highlights.dart';
-import 'youtube_playback.dart';
-import 'publisher_player.dart';
 
 class ArabicHighlightsScreen extends StatefulWidget {
   const ArabicHighlightsScreen({super.key, this.game, required this.other});
@@ -77,23 +74,6 @@ class _ArabicState extends State<ArabicHighlightsScreen> {
     );
   }
 
-  Future<void> open(ArabicHighlight c) async {
-    if (c.youtube case final id?) {
-      await playYouTubeVideo(context, id, c.title);
-      return;
-    }
-    await playBtolat(context, c.page!);
-  }
-
-  Future<void> external(Uri url) async {
-    try {
-      if (await launchUrl(url, mode: LaunchMode.externalApplication)) return;
-    } catch (_) {}
-    if (mounted)
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('تعذّر فتح صفحة الملخص')));
-  }
-
   Widget tile(ArabicHighlight c) {
     final duration = c.seconds;
     final date = c.published.toLocal();
@@ -108,7 +88,6 @@ class _ArabicState extends State<ArabicHighlightsScreen> {
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () => open(c),
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Row(
@@ -142,7 +121,7 @@ class _ArabicState extends State<ArabicHighlightsScreen> {
                     Text(info, style: Theme.of(context).textTheme.bodySmall),
                     const SizedBox(height: 6),
                     Text(
-                      'تشغيل في التطبيق',
+                      'لا يتوفر فيديو مباشر مصرّح به داخل التطبيق',
                       style: TextStyle(
                         color: Theme.of(context).colorScheme.primary,
                       ),
@@ -150,16 +129,6 @@ class _ArabicState extends State<ArabicHighlightsScreen> {
                   ],
                 ),
               ),
-              if (c.youtube case final id?)
-                IconButton(
-                  tooltip: 'فتح في يوتيوب لاختيار أعلى دقة متاحة',
-                  onPressed: () => external(
-                    Uri.https('www.youtube.com', '/watch', {'v': id}),
-                  ),
-                  icon: const Icon(Icons.open_in_new),
-                )
-              else
-                const Icon(Icons.play_circle_outline),
             ],
           ),
         ),
@@ -243,7 +212,7 @@ class _ArabicState extends State<ArabicHighlightsScreen> {
                       const Padding(
                         padding: EdgeInsets.symmetric(vertical: 12),
                         child: Text(
-                          'لأفضل دقة، افتح إعدادات المشغّل واختر أعلى جودة متاحة. يظهر اسم المعلّق وعدد المشاهدات عند نشرهما.',
+                          'يظهر اسم المعلّق وعدد المشاهدات عند نشرهما.',
                         ),
                       ),
                       if (game != null) ...[

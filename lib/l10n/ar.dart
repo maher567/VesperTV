@@ -1534,6 +1534,7 @@ const Map<String, String> kAr = {
   "Couldn't load the catalog: {error}": "تعذر تحميل الفهرس: {error}",
   "Couldn't reach that link.": "تعذر الوصول إلى الرابط.",
   "Menu": "القائمة",
+  "No authorized video available in the app": "لا يتوفر فيديو مباشر مصرّح به داخل التطبيق",
   "No playable stream for this title.": "لا يتوفر بث قابل للتشغيل لهذا العنوان.",
   "No sources yet.": "لا توجد مصادر بعد.",
   "None of your sources has TV shows.": "لا يحتوي أي من مصادرك على مسلسلات.",

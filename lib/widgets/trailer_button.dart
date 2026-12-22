@@ -1,14 +1,11 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart' show canLaunchUrl;
+
 import '../l10n/l10n.dart';
 import '../services/desktop_mini_player.dart';
 import '../services/playback_service.dart';
 import '../services/trailer_service.dart';
 import '../services/archive_service.dart';
-import '../models/trailer.dart';
-import '../screens/youtube_playback.dart';
 import '../screens/desktop_player_screen.dart';
 import '../screens/player_screen.dart';
 import '../models/channel.dart';
@@ -16,16 +13,17 @@ import 'detail_header.dart';
 import '../utils/desktop_platform.dart';
 
 class TrailerButton extends StatefulWidget {
-  const TrailerButton(
-      {super.key,
-      required this.request,
-      required this.focusNode,
-      this.scale = 1,
-      this.onFocused,
-      this.beforeOpen,
-      this.service,
-      this.available,
-      this.open});
+  const TrailerButton({
+    super.key,
+    required this.request,
+    required this.focusNode,
+    this.scale = 1,
+    this.onFocused,
+    this.beforeOpen,
+    this.service,
+    this.available,
+    this.open,
+  });
   final TrailerRequest request;
   final FocusNode focusNode;
   final double scale;
@@ -40,6 +38,7 @@ class TrailerButton extends StatefulWidget {
 
 class _TrailerButtonState extends State<TrailerButton> {
   Uri? _url;
+  bool _blocked = false;
   int _generation = 0;
   bool _launching = false;
   @override
@@ -54,6 +53,7 @@ class _TrailerButtonState extends State<TrailerButton> {
     super.didUpdateWidget(old);
     if (old.request.cacheKey != widget.request.cacheKey) {
       _url = null;
+      _blocked = false;
       _resolve();
     }
   }
@@ -62,20 +62,23 @@ class _TrailerButtonState extends State<TrailerButton> {
     final generation = ++_generation;
     try {
       final url = await (widget.service ?? TrailerService.instance).resolve(
-          widget.request,
-          addons: context.read<ArchiveService?>()?.enabledSources ?? const []);
-      // Apple TV has no web view: YouTube trailers can't play there, so
-      // the button stays hidden for them (direct trailers play in the
-      // player; owner, 2026-11-20).
-      final canOpen = url != null &&
-          !(isAppleTv && TrailerLinks.videoId(url.toString()) != null) &&
-          (widget.available != null
-              ? await widget.available!(url)
-              : (Platform.isAndroid || usesMediaKit) || await canLaunchUrl(url));
+        widget.request,
+        addons: context.read<ArchiveService?>()?.enabledSources ?? const [],
+      );
+      final blocked = url != null && !TrailerService.isDirect(url);
+      final canOpen =
+          url != null &&
+          !blocked &&
+          (await widget.available?.call(url) ?? true);
       if (mounted && generation == _generation) {
-        setState(() => _url = canOpen ? url : null);
+        setState(() {
+          _blocked = blocked;
+          _url = canOpen ? url : null;
+        });
       }
-    } catch (_) {/* Hidden without an external handler. */}
+    } catch (_) {
+      /* No trailer available. */
+    }
   }
 
   Future<void> _launch() async {
@@ -93,35 +96,40 @@ class _TrailerButtonState extends State<TrailerButton> {
       bool opened;
       if (widget.open != null) {
         opened = await widget.open!(url);
-      } else if (TrailerLinks.videoId(url.toString()) case final video?) {
-        if (!mounted) return;
-        await playYouTubeVideo(context, video, widget.request.title);
-        opened = true;
       } else if (usesMediaKit) {
         if (!mounted) return;
-        await Navigator.of(context).push(MaterialPageRoute(
+        await Navigator.of(context).push(
+          MaterialPageRoute(
             builder: (_) => DesktopPlayerScreen(
-                  channel: Channel.trailer(
-                      title: widget.request.title, url: url.toString()),
-                )));
+              channel: Channel.trailer(
+                title: widget.request.title,
+                url: url.toString(),
+              ),
+            ),
+          ),
+        );
         opened = true;
       } else {
         if (!mounted) return;
         final playback = context.read<PlaybackService>();
         playback.setUpNextQueue(null);
-        final channel =
-            Channel.trailer(title: widget.request.title, url: url.toString());
+        final channel = Channel.trailer(
+          title: widget.request.title,
+          url: url.toString(),
+        );
         await playback.play(channel);
         if (!mounted) return;
-        await Navigator.of(context).push(
-            PlayerPageRoute(builder: (_) => PlayerScreen(channel: channel)));
+        await Navigator.of(
+          context,
+        ).push(PlayerPageRoute(builder: (_) => PlayerScreen(channel: channel)));
         opened = true;
       }
       if (!opened) throw StateError('No handler');
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-            SnackBar(content: Text(tr('Unable to open trailer'))));
+        ScaffoldMessenger.maybeOf(
+          context,
+        )?.showSnackBar(SnackBar(content: Text(tr('Unable to open trailer'))));
         widget.focusNode.requestFocus();
       }
     } finally {
@@ -131,7 +139,9 @@ class _TrailerButtonState extends State<TrailerButton> {
   }
 
   @override
-  Widget build(BuildContext context) => _url == null
+  Widget build(BuildContext context) => _blocked
+      ? Text(tr('No authorized video available in the app'))
+      : _url == null
       ? const SizedBox.shrink()
       : DetailPillButton(
           focusNode: widget.focusNode,
