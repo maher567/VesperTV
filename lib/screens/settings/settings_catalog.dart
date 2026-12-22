@@ -1534,7 +1534,7 @@ class SettingsCatalog {
                 onPick: (v) => _save(() => TvPip.instance.setStyle(
                     TvPipStyle.values.asNameMap()[v] ?? TvPipStyle.automatic))),
           // Android only: other systems keep their own player.
-          if (ExternalPlayer.onAndroid()) ..._externalPlayer(),
+          if (ExternalPlayer.available) ..._externalPlayer(),
         ]),
         // Windows: the same settings through mpv (DesktopAudio).
         if (player)

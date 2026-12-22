@@ -595,7 +595,7 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
     // ([SeriesDetailScreen.playEpisodeExternally]).
     final pickFirst = widget.playEpisodeExternally;
     final offered = (pickFirst != null
-            ? ExternalPlayer.onAndroid()
+            ? ExternalPlayer.available
             : ExternalPlayer.instance.canOpen(episode)) &&
         ExternalPlayer.inUse(context.read<StorageService>());
     final tvItem = _playOnTvItem(episode);

@@ -688,6 +688,40 @@ void main() {
                   i,
         ];
 
+    testWidgets('internal only: legacy Android settings and force stay local',
+        (tester) async {
+      await tester.runAsync(() async {
+        await storage.setExternalPlayerMode('all');
+        await storage.setExternalPlayerApp('org.videolan.vlc', label: 'VLC');
+        prefs = AppPreferences(storage);
+        await prefs.init();
+      });
+      player.attach(storage, null);
+      mockBridge(check: (_) => null, open: (_) => {'code': -1});
+      expect(ExternalPlayer.onAndroid(), isTrue);
+      expect(storage.getExternalPlayerMode(), 'all');
+      expect(ExternalPlayer.takesLiveTv(storage), isFalse);
+      expect(ExternalPlayer.inUse(storage), isFalse);
+      expect(PlayerArrow.offered('opt:external_player'), isFalse);
+      expect(PlayerArrow.offered('opt:search'), isTrue);
+      await pump(tester);
+      expect(categories.any((c) => c.id == 'playback'), isTrue);
+      expect(rows(), isEmpty);
+      final context = tester.element(find.byType(Scaffold));
+      expect(externalPlayerRows(context, 'external'), isEmpty);
+      for (final channel in [_live, _movie, _episode]) {
+        expect(ExternalPlayer.kindOf(channel), isNotNull);
+        expect(player.wants(channel), isFalse);
+        expect(player.canOpen(channel), isFalse);
+        expect(player.showsPlayerButtonFor(channel), isFalse);
+        expect(externalPlayerOptions(context, channel, 'external'), isEmpty);
+        expect(await player.handOff(channel), isFalse);
+        expect(await player.handOff(channel, force: true), isFalse);
+      }
+      expect(await player.loadApps(), isEmpty);
+      expect(calls, isEmpty);
+    });
+
     testWidgets(
         'Player app + automatic in Playback > Player, Android only, '
         'Player app always there', (tester) async {
