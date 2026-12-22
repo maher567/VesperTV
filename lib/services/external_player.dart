@@ -312,6 +312,10 @@ class ExternalPlayer {
   /// What [channel] is for [ExternalPlayerMode], or null when it always
   /// plays in VesperTV.
   static ExternalPlayKind? kindOf(Channel channel) {
+    // Covers automatic handoff and forced actions in the player itself.
+    if (Channel.isArchiveId(channel.rawId) || Channel.isHubLiveId(channel.rawId)) {
+      return null;
+    }
     // Trailers (and anything else marked one-off).
     if (channel.transientPlayback) return null;
     // Recordings and the network folder: files VesperTV opens itself.
@@ -319,11 +323,8 @@ class ExternalPlayer {
     // DRM (#KODIPROP keys / license): only VesperTV's player has them.
     if (channel.httpHeaders.containsKey(StreamDrm.headerKey)) return null;
     final url = channel.url;
-    final hubLive = Channel.isHubLiveId(channel.rawId);
-    // A Media Hub Live TV channel gets its link when it plays.
-    if (url.isEmpty && !hubLive) return null;
-    if (url.isNotEmpty && !_networkLink(url)) return null;
-    if (channel.isLive || hubLive || Channel.isCatchupId(channel.rawId)) {
+    if (url.isEmpty || !_networkLink(url)) return null;
+    if (channel.isLive || Channel.isCatchupId(channel.rawId)) {
       return ExternalPlayKind.live;
     }
     return ExternalPlayKind.vod;

@@ -8,10 +8,8 @@ import '../models/archive_models.dart';
 import '../models/channel.dart';
 import '../models/series_details.dart';
 import '../models/xtream_series.dart';
-import '../screens/archive_playback.dart';
 import '../screens/external_player_open.dart';
 import '../services/archive_service.dart';
-import '../services/external_player.dart';
 import '../services/play_on_tv/play_on_tv.dart';
 import '../services/play_on_tv/play_on_tv_items.dart';
 import '../services/playlist_manager.dart';
@@ -276,15 +274,8 @@ Future<void> holdHubTitleMenu(
           ? storage.isFullyWatched(
               ArchiveService.channelId(source, meta.id, episode: false))
           : null,
-      // A film: its stream is picked as Play does, then handed over (a show
-      // has no one stream: hold an episode on its page).
-      external: movie && ExternalPlayer.inUse(storage),
       playOnTv: PlayOnTvItems.hub(source, meta));
   if (!context.mounted || action == null) return;
-  if (action == TitleHoldAction.external) {
-    await playArchiveTitle(context, source: source, meta: meta, external: true);
-    return;
-  }
   if (action == TitleHoldAction.favorite) {
     final added = await service.toggleFavorite(source, meta);
     if (context.mounted) {

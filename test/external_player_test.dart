@@ -108,8 +108,6 @@ void main() {
         _episode,
         // M3U movie: an ordinary tvg-id, typed by its group.
         _ch('ch_12', url: 'http://m3u.example/film.mp4', onDemand: true),
-        // Media Hub title.
-        _ch('arc_vod_tt123', url: 'https://debrid.example/file.mkv'),
       ]) {
         expect(handled(c, ExternalPlayerMode.vod), isTrue, reason: c.rawId);
         expect(handled(c, ExternalPlayerMode.all), isTrue, reason: c.rawId);
@@ -117,15 +115,19 @@ void main() {
       }
     });
 
-    test('catch-up and Media Hub Live TV count as Live TV', () {
+    test('catch-up counts as Live TV', () {
       final catchup = _ch('${Channel.catchupPrefix}tsn1_123',
           url:
               'http://provider.example/timeshift/u/p/60/2026-12-03:20-00/1.ts');
       expect(ExternalPlayer.kindOf(catchup), ExternalPlayKind.live);
-      // Its link comes when it plays.
-      final hubLive = _ch('hublive_abc', url: '');
-      expect(ExternalPlayer.kindOf(hubLive), ExternalPlayKind.live);
-      expect(handled(hubLive, ExternalPlayerMode.live), isTrue);
+    });
+
+    test('Media Hub never offers forced or automatic handoff', () {
+      for (final raw in ['arc_vod_tt123', 'arc_ep_1', 'hublive_abc']) {
+        final channel = _ch(raw, url: 'https://media.invalid/signed');
+        expect(ExternalPlayer.kindOf(channel), isNull);
+        expect(handled(channel, ExternalPlayerMode.all), isFalse);
+      }
     });
 
     test('DRM, trailers, recordings and local files always play here', () {
