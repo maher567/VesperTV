@@ -1,3 +1,6 @@
+import '../widgets/maher_showcase.dart';
+import '../widgets/pair_cards.dart';
+import '../services/arabic_highlights.dart';
 import '../widgets/glass_menu.dart';
 import '../widgets/baked_backdrop.dart';
 import '../widgets/gold_tag.dart';
@@ -80,6 +83,7 @@ import 'sports_my_teams_screen.dart';
 import 'sports_league_manager_screen.dart';
 import 'sports_standings_screen.dart';
 import 'sports_highlights_screen.dart';
+import 'football_clips.dart';
 import '../l10n/l10n.dart';
 import '../utils/desktop_platform.dart';
 import '../widgets/desktop_video_status.dart';
@@ -122,6 +126,8 @@ List<SportsGame> sportsGamesByLeague(
     ..sort((a, b) {
       final la = a.$2.league.id, lb = b.$2.league.id;
       if (la != lb) {
+        final priority = footballRank(la).compareTo(footballRank(lb));
+        if (priority != 0) return priority;
         if (soonestFirst) {
           final t = first[la]!.compareTo(first[lb]!);
           if (t != 0) return t;
@@ -151,12 +157,14 @@ class SportsScreen extends StatefulWidget {
   const SportsScreen(
       {super.key,
       this.home = false,
+      this.phoneBar,
       this.service,
       this.initialGameKey,
       this.initialDay});
   final String? initialGameKey;
   final DateTime? initialDay;
   final bool home;
+  final Widget? phoneBar;
 
   /// A supplied service lets navigation tests run without live feeds.
   final SportsService? service;
@@ -700,6 +708,7 @@ class _SportsScreenState extends State<SportsScreen> with RouteAware {
       : _leagues.where((l) => l.id == _leagueFilter).toList();
 
   Future<void> _load({bool silent = false}) async {
+    if (silent && _loading) return;
     final token = ++_loadToken;
     final viewer = _storage.viewerGeneration;
     final day = _day;
@@ -710,14 +719,23 @@ class _SportsScreenState extends State<SportsScreen> with RouteAware {
         _error = null;
       });
     }
-    final dayGames =
-        await _service.gamesForDay(hideEmpty ? _leagues : _shownLeagues, day);
+    final requested = hideEmpty ? _leagues : _shownLeagues;
+    final (dayGames, incomplete) = widget.service == null
+        ? await _service.screenSchedule(requested, day)
+        : (await _service.gamesForDay(requested, day), false);
     if (!mounted ||
         token != _loadToken ||
         viewer != _storage.viewerGeneration) {
       return;
     }
     if (day != _day) return _load(silent: silent);
+    // A failed background refresh must not erase the current day's fixtures.
+    if (silent && incomplete && dayGames.isEmpty && _games.isNotEmpty &&
+        _games.every((game) => DateUtils.isSameDay(game.start.toLocal(), day) &&
+            requested.any((league) => league.id == game.league.id) &&
+            (_leagueFilter == null || game.league.id == _leagueFilter))) {
+      return;
+    }
     final active = dayGames.map((game) => game.league.id).toSet();
     final empty = <String>{
       if (hideEmpty)
@@ -733,15 +751,29 @@ class _SportsScreenState extends State<SportsScreen> with RouteAware {
     final filtered = sportsLeagueById(filter ?? '');
     DateTime? next;
     if (games.isEmpty && filtered != null) {
-      next = await _service.nextGameStart(filtered, day);
+      if (!incomplete) {
+        try {
+          next = await _service.nextGameStart(filtered, day)
+              .timeout(const Duration(seconds: 4));
+        } catch (_) {
+          next = null;
+        }
+      }
       if (!mounted ||
           token != _loadToken ||
           viewer != _storage.viewerGeneration) {
         return;
       }
     }
-    final error = games.isEmpty ? _service.lastError : null;
+    final error = games.isNotEmpty ? null : _service.lastError ??
+        (incomplete ? tr('Some scores could not be loaded. Check the connection.') : null);
     final gamesSig = _gamesSig(games);
+    final unfinished = {for (final g in _games)
+      if (g.league.soccer && g.state != GameState.post) (g.league.id, g.id)};
+    if (games.any((g) => g.state == GameState.post &&
+        unfinished.contains((g.league.id, g.id)))) {
+      unawaited(ArabicHighlights.refreshFinished());
+    }
     // The 30 s poll: nothing new (no score, no clock) = no rebuild of the
     // whole page (it landed in the middle of remote steps).
     final unchanged = silent &&
@@ -1196,9 +1228,10 @@ class _SportsScreenState extends State<SportsScreen> with RouteAware {
 
   SportsGame? _defaultHero(List<SportsGame> games) {
     if (games.isEmpty) return null;
-    return games.where((g) => g.state == GameState.live).firstOrNull ??
-        games.where((g) => g.state == GameState.pre).firstOrNull ??
-        games.first;
+    final ordered = _byLeague(games, soonestFirst: true);
+    return ordered.where((g) => g.state == GameState.live).firstOrNull ??
+        ordered.where((g) => g.state == GameState.pre).firstOrNull ??
+        ordered.first;
   }
 
   /// [sportsGamesByLeague] in the user's league order.
@@ -1579,7 +1612,7 @@ class _SportsScreenState extends State<SportsScreen> with RouteAware {
 
   /// A phone (touch, no remote): the whole page scrolls (see [build]).
   bool get _touch =>
-      defaultTargetPlatform == TargetPlatform.android &&
+      (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS) &&
       !context.read<AppPreferences>().isTelevision;
 
   /// Portrait phone: the hero stacks and the side padding shrinks.
@@ -2764,6 +2797,11 @@ class _SportsScreenState extends State<SportsScreen> with RouteAware {
             );
           },
         );
+    Widget featured() => MaherShowcase.sports(_games,
+        (game) => game.state == GameState.post
+            ? showGameHighlights(context, game) : _openGame(game),
+        () => showFootballClips(context),
+        (MediaQuery.sizeOf(context).height * .22).clamp(104.0, 248.0));
     final header = [
       _buildLeagueBar(mode: mode),
       const SizedBox(height: 8),
@@ -2771,7 +2809,10 @@ class _SportsScreenState extends State<SportsScreen> with RouteAware {
       // 2026-11-13: the day strip + tools took two rows in Cards too).
       _buildModeTools(),
       const SizedBox(height: 4),
-      if (hasHero && !_guideHidesHero(preview, channelOnly)) heroWidget(),
+      if (!mode && preview == null && !channelOnly && !_guideLayout &&
+          (_touch || MediaQuery.sizeOf(context).height >= 540))
+        featured()
+      else if (hasHero && !_guideHidesHero(preview, channelOnly)) heroWidget(),
     ];
     // Back while moving a league chip = "done", not leave Sports; Back while
     // the hero plays stops it first.
@@ -2832,7 +2873,7 @@ class _SportsScreenState extends State<SportsScreen> with RouteAware {
             Scaffold(
               backgroundColor: Colors.transparent,
               bottomNavigationBar:
-                  _touch && _movingLeague != null ? _buildTouchMoveBar() : null,
+                  _touch && _movingLeague != null ? _buildTouchMoveBar() : widget.phoneBar,
               body: SafeArea(
                 child: CallbackShortcuts(
                   bindings: _movingLeague != null
@@ -2862,7 +2903,9 @@ class _SportsScreenState extends State<SportsScreen> with RouteAware {
                         },
                   child: mode
                       ? _buildSportsMode(header.first,
-                          hasHero ? heroWidget : null, sections, preview,
+                          preview == null && !channelOnly && !_guideLayout
+                              ? ({double? playingHeight, _HeroPart? part}) => featured()
+                              : hasHero ? heroWidget : null, sections, preview,
                           channelOnly: channelOnly)
                       : _touch
                           // Phones: the bars and hero left the game rows a
@@ -4400,6 +4443,16 @@ class _SportsScreenState extends State<SportsScreen> with RouteAware {
           onFocus: () => _zone = 2,
           onTap: _openHighlights,
         ),
+      if (!kAppStoreBinary)
+        SportsChip(
+          focusNode: _chipNode('football-clips'),
+          label: footballLabel,
+          icon: Icons.sports_soccer,
+          selected: false,
+          compact: true,
+          onFocus: () => _zone = 2,
+          onTap: () => showFootballClips(context),
+        ),
       // Sports networks (TSN, ESPN…) as cards (SportsChannelsScreen).
       SportsChip(
         focusNode: _chipNode('networks'),
@@ -4457,6 +4510,24 @@ class _SportsScreenState extends State<SportsScreen> with RouteAware {
             const SizedBox(height: 10),
             Text(_error ?? tr('No games on this day for your leagues'),
                 style: const TextStyle(color: Colors.white70, fontSize: 16)),
+            Wrap(alignment: WrapAlignment.center, children: [
+              TextButton.icon(
+                onPressed: () {
+                  _service.retryIfRefused();
+                  unawaited(_load());
+                },
+                icon: const Icon(Icons.refresh),
+                label: Text(tr('Retry')),
+              ),
+              if (_leagueFilter != null)
+                TextButton(onPressed: () {
+                  setState(() => _leagueFilter = null);
+                  unawaited(_load());
+                }, child: Text(tr('All'))),
+              if (!kAppStoreBinary)
+                TextButton.icon(onPressed: () => showFootballClips(context),
+                    icon: const Icon(Icons.sports_soccer), label: Text(footballLabel)),
+            ]),
             if (_error == null && _nextGame != null) ...[
               const SizedBox(height: 14),
               SportsChip(
@@ -4895,6 +4966,29 @@ class _SportsScreenState extends State<SportsScreen> with RouteAware {
             _LeagueHeader(league: league, count: s.games.length),
           ],
           const SizedBox(height: 8),
+          if ((_touch || _narrow || _desktopSports) && _mvPicks == null)
+            LayoutBuilder(
+              builder: (_, box) => Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  for (final game in s.games)
+                    SizedBox(
+                      width: (box.maxWidth - 10) / 2,
+                      child: MatchTile(
+                        game,
+                        key: ValueKey(_gameKey(game)),
+                        focusNode: _cardNode(_gameKey(game)),
+                        hideScores: _hideScores,
+                        open: () => _activateGame(game),
+                        options: () => _openGame(game),
+                        highlights: () => showGameHighlights(context, game),
+                      ),
+                    ),
+                ],
+              ),
+            )
+          else
           SizedBox(
             height: cardHeight * cardScale + 18 + _HoldHint.height,
             child: SportsRowArrows(
@@ -7273,7 +7367,8 @@ class _GameDialog extends StatelessWidget {
                       TvMenuTile(
                         autofocus: true,
                         icon: Icons.smart_display_outlined,
-                        title: tr('Highlights'),
+                        title: game.league.soccer && L10n.code == 'ar'
+                            ? 'ملخص المباراة بالعربية' : tr('Highlights'),
                         onTap: () =>
                             Navigator.of(context).pop(_HighlightsAction()),
                       ),

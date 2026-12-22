@@ -53,7 +53,7 @@ void main() {
             home: CheckUpdatesScreen(updateService: updater))));
     await tester.pump();
 
-    expect(find.text('One tested update a week.'), findsOneWidget);
+    expect(find.text('Independent preview builds are not released on a fixed schedule.'), findsOneWidget);
     await tester.tap(find.text('Test builds'));
     await tester.pump();
     await tester.pump();
@@ -61,7 +61,7 @@ void main() {
     expect(storage.getUpdateChannel(), 'test');
     expect(updater.channels, [UpdateChannel.test]);
     expect(find.text('Test build 1.0.73-dev.955 is available'), findsOneWidget);
-    expect(find.textContaining('A test build can have new bugs'),
+    expect(find.textContaining('Test builds may contain bugs.'),
         findsOneWidget);
 
     // Back to Stable: checked again on that channel.

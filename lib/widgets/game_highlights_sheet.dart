@@ -2,12 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 import 'dart:async';
+import 'dart:io';
+import '../screens/public_video.dart';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n/l10n.dart';
 import '../models/channel.dart';
+import '../screens/football_clips.dart';
 import '../models/game_highlight.dart';
 import '../models/sports.dart';
 import '../screens/desktop_player_screen.dart';
@@ -64,11 +67,31 @@ Future<(List<Channel>, int)?> highlightChannels(
 /// Nuvio One's list): the game's videos; OK plays one and the ones after it
 /// follow, in the full-screen player.
 Future<void> showGameHighlights(BuildContext context, SportsGame game) async {
-  final picked = await showGlassMenu<(List<Channel>, int)>(
+  if (game.league.soccer) {
+    return showFootballClips(context, game: game,
+        other: (ctx) => _otherHighlights(ctx, game));
+  }
+  await _otherHighlights(context, game);
+}
+
+Future<void> _otherHighlights(BuildContext context, SportsGame game) async {
+  final picked = await showGlassMenu<(List<Channel>, int, String?)>(
     context: context,
     builder: (_) => _HighlightsMenu(game: game),
   );
   if (picked == null || !context.mounted) return;
+  final file = Uri.tryParse(picked.$3 ?? '');
+  if (debugPlayHighlights == null && Platform.isWindows && file != null && isEspnFile(file)) {
+    DesktopMiniPlayer.instance.clear();
+    await openPublicVideo(context, picked.$1[picked.$2].name, file,
+        native: () => playTransientChannels(context, picked.$1, picked.$2),
+        onEnded: () async {
+          if (picked.$2 + 1 < picked.$1.length) {
+            await playTransientChannels(context, picked.$1, picked.$2 + 1);
+          }
+        });
+    return;
+  }
   await (debugPlayHighlights ?? playHighlightChannels)(
       context, picked.$1, picked.$2);
 }
@@ -79,6 +102,11 @@ Future<void> Function(BuildContext context, List<Channel> channels, int start)?
     debugPlayHighlights;
 
 Future<void> playHighlightChannels(
+    BuildContext context, List<Channel> channels, int start) async {
+  await playTransientChannels(context, channels, start);
+}
+
+Future<void> playTransientChannels(
     BuildContext context, List<Channel> channels, int start) async {
   final channel = channels[start];
   final queue = channels.length > 1 ? channels : null;
@@ -95,7 +123,10 @@ Future<void> playHighlightChannels(
   await Navigator.of(context)
       .push(PlayerPageRoute(builder: (_) => PlayerScreen(channel: channel)));
   // Back on Sports Trak: no highlight left playing behind it.
-  if (isHighlightChannel(playback.currentChannel)) await playback.stop();
+  if (isHighlightChannel(playback.currentChannel) ||
+      channels.any((item) => item.id == playback.currentChannel?.id)) {
+    await playback.stop();
+  }
   playback.setUpNextQueue(null);
 }
 
@@ -128,7 +159,7 @@ class _HighlightsMenuState extends State<_HighlightsMenu> {
       TopNotice.show(tr('This video could not be opened.'));
       return;
     }
-    Navigator.of(context).pop(picked);
+    Navigator.of(context).pop((picked.$1, picked.$2, list[index].progressiveUrl));
   }
 
   static String _length(Duration d) {

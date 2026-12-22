@@ -1,3 +1,4 @@
+import '../widgets/maher_showcase.dart';
 import 'music/music_screen.dart' show openMusic;
 import '../widgets/frost_glass.dart';
 import '../widgets/baked_backdrop.dart';
@@ -22,6 +23,13 @@ import 'package:media_kit_video/media_kit_video.dart'
 import 'package:provider/provider.dart';
 
 import '../l10n/l10n.dart';
+import '../models/free_catalog.dart';
+import '../models/roya_catalog.dart';
+import '../models/series_shelf.dart';
+import '../models/shahid_catalog.dart';
+import 'roya_library.dart';
+import '../utils/app_store.dart';
+import 'free_library.dart';
 import '../models/archive_models.dart';
 import '../models/hub_collection.dart';
 import '../models/channel.dart';
@@ -90,6 +98,7 @@ import '../widgets/desktop_video_status.dart';
 import '../widgets/plane_video.dart';
 import '../widgets/team_match_card.dart';
 import '../widgets/maher_home_section.dart';
+import '../widgets/home_series_panel.dart';
 import '../utils/focus_look.dart';
 
 /// The Home page (top of the tabs column, or Settings > Startup > Open on:
@@ -254,13 +263,13 @@ class _HomeScreenState extends State<HomeScreen> {
   // own): size and spacing; 100 x 150 / 176 x 99 and 14 apart at 100 %.
   // Each row keeps its own shape (posters or wide).
   static double get _posterW =>
-      100.0 * PosterLook.current.scale * PosterLook.current.widthFactor;
+      126.0 * PosterLook.current.scale * PosterLook.current.widthFactor;
   static double get _posterH =>
-      150.0 * PosterLook.current.scale * PosterLook.current.heightFactor;
+      189.0 * PosterLook.current.scale * PosterLook.current.heightFactor;
   static double get _wideW =>
-      176.0 * PosterLook.current.scale * PosterLook.current.widthFactor;
+      272.0 * PosterLook.current.scale * PosterLook.current.widthFactor;
   static double get _wideH =>
-      99.0 * PosterLook.current.scale * PosterLook.current.heightFactor;
+      153.0 * PosterLook.current.scale * PosterLook.current.heightFactor;
   static double get _gap => (14.0 + PosterLook.current.extraGap).clamp(4.0, 40.0);
   static const _sidePad = 40.0;
 
@@ -425,7 +434,7 @@ class _HomeScreenState extends State<HomeScreen> {
       return;
     }
     final rows = <HomeRowKind, _HomeRow?>{
-      for (final row in _rows) row.kind: row,
+      ..._primaryRows,
       ..._continueRows(),
     };
     _apply(_loadId, rows, focusFirst: false, done: true);
@@ -454,6 +463,8 @@ class _HomeScreenState extends State<HomeScreen> {
     _playlists = context.read<PlaylistManager>()
       ..addListener(_playlistsChanged);
     _categorySig = _playlists!.homeCategoriesSig();
+    _seriesStorage = context.read<StorageService>();
+    _seriesStorage.libraryChanges.addListener(_shelvesChanged);
     WatchList.instance.changes.addListener(_watchListChanged);
     HomeScreen.rootPill.addListener(_rootPillChanged);
     // The pill's PiP slot comes and goes with the window.
@@ -470,7 +481,7 @@ class _HomeScreenState extends State<HomeScreen> {
           context.read<ArchiveService>().refreshHistoryDetails(onProgress: () {
         if (!mounted) return;
         final rows = <HomeRowKind, _HomeRow?>{
-          for (final row in _rows) row.kind: row,
+          ..._primaryRows,
           ..._continueRows(),
         };
         _apply(_loadId, rows, focusFirst: false, done: !_loading);
@@ -521,6 +532,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _playback.removeListener(_historyChanged);
     // _miniHistory keeps running: the channel plays on behind TV (Back).
     _miniTimer?.cancel();
+    _seriesStorage.libraryChanges.removeListener(_shelvesChanged);
     WatchList.instance.changes.removeListener(_watchListChanged);
     HomeRows.editedElsewhere.removeListener(_rowsEdited);
     RecordingService.instance.removeListener(_recordingsChanged);
@@ -748,7 +760,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) return;
       _apply(
           _loadId,
-          {for (final row in _rows) row.kind: row},
+          _primaryRows,
           focusFirst: false,
           done: !_loading);
     }));
@@ -933,7 +945,10 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() {
       _rows = [
         for (final k in _rowsConfig.visible)
-          if (k == HomeRowKind.collections)
+          if (k == HomeRowKind.newShows) ...[
+            if (byKind[k] case final r? when r.items.isNotEmpty) r,
+            ..._seriesShelves(),
+          ] else if (k == HomeRowKind.collections)
             ..._collectionRows()
           else if (k == HomeRowKind.hubRows)
             ..._hubHomeRows()
@@ -954,7 +969,9 @@ class _HomeScreenState extends State<HomeScreen> {
           : _row.clamp(0, _rows.isEmpty ? 0 : _rows.length - 1);
       // A collection tile taken off Home leaves the hero.
       if (_focused?.key case final key?
-          when key.startsWith('col:') ||
+          when key.startsWith('saved:') ||
+              key.startsWith('recent-series:') ||
+              key.startsWith('col:') ||
               key.startsWith('hub:') ||
               key.startsWith('cat|')) {
         final key = _focused!.key;
@@ -1382,7 +1399,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (sig == _recordingsSig) return;
     _recordingsSig = sig;
     final rows = <HomeRowKind, _HomeRow?>{
-      for (final row in _rows) row.kind: row,
+      ..._primaryRows,
       HomeRowKind.recordings: _recordingsRow(),
     };
     _apply(_loadId, rows, focusFirst: false, done: !_loading);
@@ -1433,7 +1450,111 @@ class _HomeScreenState extends State<HomeScreen> {
     ]);
   }
 
+  late final StorageService _seriesStorage;
+
+  // Derived shelves share the series row settings. They must never replace
+  // the catalogue when recordings, episodes or the active library change.
+  Map<HomeRowKind, _HomeRow?> get _primaryRows => {
+    for (final row in _rows)
+      if (row.kind != HomeRowKind.newShows || row.id == row.kind.id)
+        row.kind: row,
+  };
+
+  void _shelvesChanged() {
+    if (mounted) {
+      _apply(_loadId, _primaryRows, focusFirst: false, done: !_loading);
+    }
+  }
+
+  Iterable<_HomeRow> _seriesShelves() sync* {
+    if (kAppStoreBinary || context.read<AppPreferences>().hideShows) return;
+    final saved = [
+      for (final key in _seriesStorage.libraryShelf(saved: true))
+        if (LibrarySeries.all[int.tryParse(key)] case final t?)
+          _HomeItem(
+            key: 'saved:${t.id}',
+            title: t.name,
+            imageUrl: t.cover,
+            backdropUrl: t.cover,
+            subtitle: '${t.episodes.length} حلقة',
+            open: (ctx) => t.shahid == null
+                ? openRoyaTitle(ctx, t.roya!)
+                : openShahidTitle(ctx, t.shahid!),
+          ),
+    ];
+    final recent = [
+      for (final (t, i) in recentEpisodes(
+        _seriesStorage.libraryShelf(saved: false),
+      ))
+        _HomeItem(
+          key: 'recent-series:${t.id}',
+          title: '${t.name} · الحلقة ${i + 1}',
+          imageUrl: t.shahid?.image(i) ?? t.cover,
+          backdropUrl: t.cover,
+          subtitle: 'تشغيل الحلقة من البداية',
+          open: (ctx) => playLibraryEpisode(ctx, t.id, i),
+          removeFromHistory: () async {
+            final list = _seriesStorage.libraryShelf(saved: false).toList()
+              ..removeWhere((entry) => entry.startsWith('${t.id}:'));
+            await _seriesStorage.writeLibraryShelf(list, saved: false);
+          },
+        ),
+    ];
+    if (recent.isNotEmpty)
+      yield _HomeRow(
+        HomeRowKind.newShows,
+        _CardShape.wide,
+        recent,
+        id: 'recent-series',
+        title: 'آخر الحلقات المفتوحة',
+      );
+    if (saved.isNotEmpty)
+      yield _HomeRow(
+        HomeRowKind.newShows,
+        _CardShape.wide,
+        saved,
+        id: 'saved-series',
+        title: 'مسلسلاتي المفضلة',
+      );
+  }
+
+  _HomeRow _freeRow(bool series) => _HomeRow(
+      series ? HomeRowKind.newShows : HomeRowKind.newMovies, _CardShape.wide, [
+        if (series) for (final t in shahidSeries.take(9))
+          _HomeItem(
+            key: 'shahid:${t.episodes.first.$1}',
+            title: t.name,
+            subtitle: 'شاهد · قد يتطلب اشتراكًا',
+            imageUrl: t.image(0),
+            backdropUrl: t.image(0),
+            description: '${t.episodes.length} حلقة · حسب توفر شاهد في بلدك',
+            open: (ctx) => openShahidTitle(ctx,t),
+          ),
+        for (final t in (series ? freeRoyaSeries : royaMovies))
+          _HomeItem(
+            key: 'roya:${t.id}',
+            title: t.name,
+            subtitle: 'رؤيا · Roya TV',
+            imageUrl: t.cover,
+            backdropUrl: t.cover,
+            description: series
+                ? '${t.episodes.length} ${L10n.code == 'ar' ? 'حلقة متاحة' : 'episodes'}'
+                : null,
+            open: (ctx) => openRoyaTitle(ctx, t),
+          ),
+        for (final t in (series ? freeSeries : freeMovies))
+          _HomeItem(
+            key: 'free:${t.videos.first.item}',
+            title: t.name(L10n.code == 'ar'),
+            subtitle: '${t.year} · Internet Archive',
+            imageUrl: t.videos.first.cover,
+            open: (ctx) => openFreeTitle(ctx, t),
+          ),
+      ], title: freeHeading(series));
+
   Future<_HomeRow?> _newMoviesRow(PlaylistManager playlist) async {
+    if (!kAppStoreBinary && playlist.vodGroups.isEmpty &&
+        !context.read<AppPreferences>().hideMovies) return _freeRow(false);
     final movies = await playlist.whatsNewVod(limit: 20);
     return _HomeRow(HomeRowKind.newMovies, _CardShape.poster, [
       for (final c in movies)
@@ -1450,6 +1571,8 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<_HomeRow?> _newShowsRow(PlaylistManager playlist) async {
+    if (!kAppStoreBinary && playlist.seriesGroups.isEmpty &&
+        !context.read<AppPreferences>().hideShows) return _freeRow(true);
     final shows = await playlist.whatsNewSeries(limit: 20);
     return _HomeRow(HomeRowKind.newShows, _CardShape.poster, [
       for (final s in shows)
@@ -1804,7 +1927,7 @@ class _HomeScreenState extends State<HomeScreen> {
     // a wide row's subtitle) + a little air.
     double need(PosterLook look) =>
         38 +
-        150.0 * look.scale * look.heightFactor * 1.04 +
+        189.0 * look.scale * look.heightFactor * 1.04 +
         (look.showTitles ? 48 : 20) +
         8;
     return PosterLook.fitBanner(
@@ -2532,7 +2655,11 @@ class _HomeScreenState extends State<HomeScreen> {
         !hideProfiles && phoneMini == null && widget.phoneHeader == null;
     _musicShown = _gearShown && !prefs.musicTabHidden;
     _loadSpotlight();
+    final seriesRow = prefs.hideShows ? null : _rows
+        .where((r) => r.kind == HomeRowKind.newShows && r.items.isNotEmpty)
+        .firstOrNull;
     final spotOn = !phone && _spotlightOn;
+    final showSeries = !kAppStoreBinary && !context.read<AppPreferences>().hideShows;
     // Bigger than the Media Hub's: it IS the top of Home while it's up
     // (owner's 1085 photo: "needs to be bigger and take over the score
     // behind it").
@@ -2787,7 +2914,11 @@ class _HomeScreenState extends State<HomeScreen> {
                                                       valueListenable:
                                                           _focusTick,
                                                       builder: (_, __, ___) =>
-                                                          _Hero(
+                                                          showSeries && _row == 0
+                                                              ? Padding(
+                                                                  padding: const EdgeInsets.symmetric(horizontal: _sidePad),
+                                                                  child: MaherShowcase.home(context, hero))
+                                                              : _Hero(
                                                               item: _focused,
                                                               scheme: scheme,
                                                               slim: hero <
@@ -2823,6 +2954,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
+                                    if (showSeries && (phone || hero == 0))
+                                      MaherShowcase.home(context, 180),
                                     if (_rows.isEmpty)
                                       Padding(
                                         padding: EdgeInsets.symmetric(
@@ -2844,6 +2977,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                     // A phone: What's New on Home is the
                                     // first thing in the page and scrolls
                                     // away with it (owner, 2026-12-01).
+
                                     if (phone && _spotlightOn)
                                       _phoneSpotlight(size.width, pad),
                                     for (var r = 0; r < _rows.length; r++)
@@ -2860,6 +2994,39 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ),
+            if (seriesRow != null)
+              Positioned(
+                left: 0,
+                top: size.height * .32,
+                child: Material(
+                  color: scheme.primaryContainer,
+                  elevation: 8,
+                  borderRadius: const BorderRadius.horizontal(right: Radius.circular(18)),
+                  clipBehavior: Clip.antiAlias,
+                  child: Tooltip(
+                    message: L10n.code == 'ar' ? 'تصفّح المسلسلات' : 'Browse series',
+                    child: InkWell(
+                      onTap: () async {
+                        final items = seriesRow.items;
+                        final picked = await showSeriesPanel(context, [
+                          for (final item in items)
+                            (name: item.title, art: item.imageUrl, subtitle: item.description ?? item.subtitle),
+                        ]);
+                        if (mounted && picked != null) await _open(items[picked]);
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 16),
+                        child: Column(mainAxisSize: MainAxisSize.min, children: [
+                          Icon(Icons.video_library_outlined, color: scheme.onPrimaryContainer, size: 20),
+                          const SizedBox(height: 8),
+                          Icon(Icons.chevron_right, textDirection: TextDirection.ltr,
+                              color: scheme.onPrimaryContainer, size: 20),
+                        ]),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
           ],
         ),
       ),
@@ -2893,7 +3060,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       : Colors.white),
               child: child!,
             ),
-            child: cinema
+            child: cinema || row.shape == _CardShape.wide
                 ? MaherHomeSection(
                     title: row.title ?? tr(row.kind.title),
                     count: row.items.length,

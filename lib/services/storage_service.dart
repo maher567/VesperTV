@@ -3,11 +3,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart'
-    show debugPrint, setEquals, visibleForTesting;
+    show debugPrint, setEquals, visibleForTesting, ValueNotifier;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/channel.dart';
+import '../models/sports.dart' show footballPriority;
 import '../models/playlist_profile.dart';
 import '../models/viewer_profile.dart';
 import '../models/profile_copy.dart';
@@ -1148,6 +1149,26 @@ class StorageService {
   String? getLiveGroupSort() => _prefs.getString(AppConstants.keyLiveGroupSort);
   Future<void> setLiveGroupSort(String value) =>
       _prefs.setString(AppConstants.keyLiveGroupSort, value);
+
+  /// Apply the new home layout once, retaining later viewer customisations.
+  Future<void> prepareMaherHome() async {
+    final orderKey = _vk('maher_football_priority_v1');
+    if (_prefs.getBool(orderKey) != true) {
+      final leagues = getSportsLeagues();
+      if (leagues != null && leagues.isNotEmpty) {
+        await setSportsLeagues({...footballPriority, ...leagues}.toList());
+      }
+      await _prefs.setBool(orderKey, true);
+    }
+    final key = _vk('maher_home_layout_v2');
+    if (_prefs.getBool(key) == true) return;
+    await setStartSection('home');
+    await setStartSectionPending(false);
+    await setMainTabs('pill');
+    await setHideHome(false);
+    if (getSportsMode()) await setSportsMode(false);
+    await _prefs.setBool(key, true);
+  }
 
   String? getStartSection() => _prefs.getString(AppConstants.keyStartSection);
   bool getStartSectionPending() =>
@@ -4422,6 +4443,26 @@ class StorageService {
   /// `deleteViewerData`'s single "ends with the viewer suffix" sweep still
   /// finds it regardless of which playlist it belongs to.
   String _vkp(String base, String playlistId) => _vk('${base}_$playlistId');
+
+  final libraryChanges = ValueNotifier<int>(0);
+
+  List<String> libraryShelf({required bool saved}) =>
+      _prefs.getStringList(
+        _vk(saved ? 'maher.savedSeries' : 'maher.recentEpisodes'),
+      ) ??
+      const [];
+
+  Future<bool> writeLibraryShelf(
+    List<String> values, {
+    required bool saved,
+  }) async {
+    final ok = await _prefs.setStringList(
+      _vk(saved ? 'maher.savedSeries' : 'maher.recentEpisodes'),
+      values,
+    );
+    libraryChanges.value++;
+    return ok;
+  }
 
   String getActiveViewerId() => _activeViewerId;
 

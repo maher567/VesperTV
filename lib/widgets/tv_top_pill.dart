@@ -271,7 +271,10 @@ class _TvTopPillState extends State<TvTopPill> {
 
   KeyEventResult _onKey(FocusNode _, KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
-    final key = event.logicalKey;
+    final pressed = event.logicalKey;
+    final key = Directionality.of(context) != TextDirection.rtl ? pressed
+        : pressed == LogicalKeyboardKey.arrowRight ? LogicalKeyboardKey.arrowLeft
+        : pressed == LogicalKeyboardKey.arrowLeft ? LogicalKeyboardKey.arrowRight : pressed;
     final sub = _hasSub ? _subFocusedIndex : -1;
     if (sub >= 0) {
       if (key == LogicalKeyboardKey.arrowLeft) {

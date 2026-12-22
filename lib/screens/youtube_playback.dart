@@ -31,5 +31,5 @@ Future<void> playYouTubeVideo(BuildContext context, String id, String title,
   if (!context.mounted) return;
   await Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => YouTubePlayerScreen(
-          videoId: id, title: title, mediaFileInfo: mediaFileInfo)));
+          videoId: id, title: title, autoExternal: !Platform.isWindows, mediaFileInfo: mediaFileInfo)));
 }

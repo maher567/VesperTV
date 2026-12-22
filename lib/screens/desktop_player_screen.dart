@@ -1,3 +1,4 @@
+import '../widgets/maher_brand.dart';
 import '../utils/refined_finish.dart';
 import 'dart:async';
 import 'dart:math' as math;
@@ -5100,6 +5101,7 @@ class _DesktopPlayerScreenState extends State<DesktopPlayerScreen>
                       ),
                     ),
                   ),
+                if (!_inPip && !_pipStarting) const MaherCorner(),
                 // Settings > Advanced > Data pool overlay: under the bars and
                 // menus, lifted over them.
                 if (!_inPip && !_pipStarting) _dataOverlay(playerClock),

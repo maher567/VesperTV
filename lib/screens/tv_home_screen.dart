@@ -1,3 +1,4 @@
+import '../widgets/maher_brand.dart';
 import '../utils/poster_look.dart';
 import '../utils/title_search.dart';
 import '../utils/typing_pause.dart';
@@ -5,6 +6,8 @@ import '../widgets/tv_text_field_gate.dart';
 import '../widgets/desktop_row_scroller.dart';
 import '../widgets/vesper_keyboard.dart';
 import 'music/music_screen.dart';
+import 'quran_screen.dart';
+import '../utils/maher_tab_order.dart';
 import '../services/home_rows.dart';
 import '../services/home_categories.dart';
 import '../services/held_key_swallow.dart';
@@ -25,6 +28,7 @@ import '../widgets/deep_blue_backdrop.dart';
 import '../utils/name_order.dart';
 import '../utils/refined_finish.dart';
 import 'dart:async';
+import 'free_library.dart';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -598,7 +602,9 @@ class _TvHomeScreenState extends State<TvHomeScreen>
   }
 
   void _restoreTvTab({bool startOnFavorites = false}) {
-    final tab = context.read<AppPreferences>().fallbackTab;
+    final prefs = context.read<AppPreferences>();
+    final tab = (_topPill || _compact) && !prefs.homeHidden
+        ? 'Home' : prefs.fallbackTab;
     final resetFavorites = startOnFavorites && tab == 'TV';
     // A Home visit starts TV browsing over, including the groups scope's
     // remembered selector. Hidden TV falls back to a visible tab instead.
@@ -4466,10 +4472,21 @@ class _TvHomeScreenState extends State<TvHomeScreen>
       _endTabSearch(refocus: true);
       return;
     }
+    if (isDesktop && _topPill && _tab != 'Home' && _movingTab == null &&
+        !_timelineFilterActive && !context.read<AppPreferences>().homeHidden) {
+      _onTabChanged('Home', restoreLiveFocus: false);
+      _focusWhenBuilt(_tabFocusNode('Home'), 0);
+      return;
+    }
     if (_compact) {
       // The bottom bar replaced the tabs page as the way between
       // tabs: content -> groups -> exit; "More" (page 0) -> groups.
-      if (_phonePage == 2) {
+      if (_phonePage == 2 && !_timelineFilterActive && !kAppStoreBinary &&
+          !context.read<AppPreferences>().homeHidden &&
+          ((_tab == 'TV Shows' && context.read<PlaylistManager>().seriesGroups.isEmpty) ||
+           (_tab == 'Movies' && context.read<PlaylistManager>().vodGroups.isEmpty))) {
+        _openHome();
+      } else if (_phonePage == 2) {
         if (_timelineFilterActive) _closeTimelineFilter();
         setState(() => _phonePage = 1);
       } else if (_phonePage == 0) {
@@ -6227,7 +6244,9 @@ class _TvHomeScreenState extends State<TvHomeScreen>
       _parkLiveChannel(resumeOnReturn: true);
     }
     return _pushOverLiveVideo(
-        MaterialPageRoute(builder: (_) => const SportsScreen()));
+        MaterialPageRoute(builder: (routeContext) => SportsScreen(
+          phoneBar: _routePhoneBar(routeContext, 'sports'),
+        )));
   }
 
   /// Home keeps a live channel playing when it opens (in its mini player)
@@ -6331,7 +6350,7 @@ class _TvHomeScreenState extends State<TvHomeScreen>
   /// the tab; no hold menu there).
   List<TvPillItem> _pillItems({BuildContext? home}) {
     final onHome = home != null;
-    return [
+    final items = <TvPillItem>[
       // While the PiP window floats: first, its menu (owner, 2026-12-13).
       if (TvPip.instance.floating.value != null)
         TvPillItem(
@@ -6346,7 +6365,7 @@ class _TvHomeScreenState extends State<TvHomeScreen>
           id: id,
           icon: spec.icon,
           label: spec.label,
-          selected: !onHome && _destOnScreen(id),
+          selected: onHome ? id == 'Home' : _destOnScreen(id),
           focusNode: onHome ? null : _destNode(id),
           onTap: (_) => _movingTab != null
               ? _endTabMove()
@@ -6363,6 +6382,25 @@ class _TvHomeScreenState extends State<TvHomeScreen>
               ? _endTabMove()
               : _openPillMore(slot, home: home)),
     ];
+    if (_movingTab != null) return items;
+    final prefs = context.read<AppPreferences>();
+    for (final (id, tab, label, icon) in [
+      ('seriesQuick', 'TV Shows', L10n.code == 'ar' ? 'المسلسلات' : 'Series', Icons.video_library_outlined),
+      ('moviesQuick', 'Movies', L10n.code == 'ar' ? 'الأفلام' : 'Movies', Icons.movie_outlined),
+    ]) {
+      if (prefs.isTabHidden(tab)) continue;
+      items.add(TvPillItem(id: id, icon: icon, label: label,
+          selected: !onHome && _tab == tab,
+          focusNode: onHome ? null : _tabFocusNode(id),
+          onTap: (_) => _pillGo(home, () {
+            _onTabChanged(tab);
+            _focusWhenBuilt(_tabFocusNode(id), 0);
+          })));
+    }
+    final byId = {for (final item in items) item.id: item};
+    return [for (final id in maherTabs(byId.keys.toList(),
+        rtl: Directionality.of(context) == TextDirection.rtl)) byId[id]!];
+
   }
 
   // ---- The main tabs' order, Move and More (owner, 2026-12-08) ------------
@@ -6391,6 +6429,8 @@ class _TvHomeScreenState extends State<TvHomeScreen>
       'hub' => prefs.hideArchive
           ? null
           : (icon: Icons.local_movies_outlined, label: tr('Media Hub')),
+      'kids' => (icon: Icons.child_care_rounded, label: L10n.code == 'ar' ? 'الأطفال' : 'Kids'),
+      'quran' => (icon: Icons.menu_book_rounded, label: 'القرآن الكريم'),
       'music' => prefs.musicTabHidden
           ? null
           : (icon: Icons.graphic_eq, label: 'V-Musik'),
@@ -6429,13 +6469,15 @@ class _TvHomeScreenState extends State<TvHomeScreen>
   List<(String, ({IconData icon, String label}))> _shownTabs() => [
         for (final id in (_topPill ? _movingOrder : null) ??
             context.read<AppPreferences>().tabOrder)
-          if (_destSpec(id) case final spec?) (id, spec)
+          if (id != 'TV')
+            if (_destSpec(id) case final spec?) (id, spec)
       ];
 
   /// The tab moved into More, shown there (in their order).
   List<(String, ({IconData icon, String label}))> _shownMoreTabs() => [
         for (final id in context.read<AppPreferences>().moreTabs)
-          if (_destSpec(id) case final spec?) (id, spec)
+          if (id != 'TV')
+            if (_destSpec(id) case final spec?) (id, spec)
       ];
 
   /// A main tab's slot / row node (also where Move keeps the remote).
@@ -6447,8 +6489,9 @@ class _TvHomeScreenState extends State<TvHomeScreen>
 
   /// [id] is what's on screen (TV, On Demand's section).
   bool _destOnScreen(String id) => switch (id) {
+        'Home' => _tab == 'Home',
         'TV' => _tab == 'TV',
-        'ondemand' => _isOnDemandTab(_tab),
+        'ondemand' => _tab == _favouritesTab || (_movingTab != null && _isOnDemandTab(_tab)),
         _ => false,
       };
 
@@ -6498,6 +6541,10 @@ class _TvHomeScreenState extends State<TvHomeScreen>
         go(_openOnDemand);
       case 'hub':
         go(_openMediaHub);
+      case 'kids':
+        go(_openKids);
+      case 'quran':
+        go(_openQuran);
       case 'music':
         go(_openMusic);
       case 'news':
@@ -6706,6 +6753,8 @@ class _TvHomeScreenState extends State<TvHomeScreen>
             value: 'web_remote',
             icon: Icons.settings_remote_outlined,
             label: 'Vesper Remote'),
+      if ((onHome || _tab == 'Home' || prefs.homeHidden) && !prefs.hideLiveTv)
+        RollDownMenuItem(value: 'tab:TV', icon: Icons.live_tv, label: _tabLabel('TV')),
       // The tabs moved here (Recordings by default), after Settings (owner,
       // 2026-12-08); hold OK on one = Move to tabs.
       for (final (id, spec) in _shownMoreTabs())
@@ -6843,7 +6892,7 @@ class _TvHomeScreenState extends State<TvHomeScreen>
     }
     // Portrait phone: Home is the bottom pill's first tab, shown in place
     // so the pill stays under it (owner, 2026-11-13).
-    if (_compact) {
+    if (_compact || _topPill) {
       _onTabChanged('Home');
       return;
     }
@@ -8434,7 +8483,8 @@ class _TvHomeScreenState extends State<TvHomeScreen>
     final epg = context.watch<EpgService>();
     final prefs = context.watch<AppPreferences>();
     final screen = MediaQuery.sizeOf(context);
-    _compact = screen.width < 600 && screen.height > screen.width;
+    _compact = !prefs.isTelevision && phoneLayout(screen.width, screen.height,
+        mobile: Platform.isAndroid || Platform.isIOS);
     _frostedPill = _compact && FrostedTabBar.on(prefs);
     _shortScreen = _isShortPhoneScreen(context);
     // Read by the browse size getters (top-level, like their Windows
@@ -8620,7 +8670,7 @@ class _TvHomeScreenState extends State<TvHomeScreen>
                     ),
                     const CatalogWarmupBanner(),
                     Expanded(
-                      child: (playlist.error != null &&
+                      child: (_tab == 'TV' && playlist.error != null &&
                               playlist.channels.isEmpty)
                           ? Center(
                               child: Padding(
@@ -9317,7 +9367,9 @@ class _TvHomeScreenState extends State<TvHomeScreen>
         if (_syncPreviewHint(_tab == 'TV' &&
             !_timelineFilterActive &&
             (_phonePage == 2 || (_phonePage == 1 && liveChannel != null)))) ...[
-          AspectRatio(
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .32),
+            child: AspectRatio(
             aspectRatio: 16 / 9,
             child: Container(
               clipBehavior: Clip.antiAlias,
@@ -9328,7 +9380,7 @@ class _TvHomeScreenState extends State<TvHomeScreen>
               ),
               child: _buildTimelinePreviewBox(liveChannel),
             ),
-          ),
+          )),
           const SizedBox(height: 8),
         ],
         // Frosted tab bar: the pages run on under the see-through pill and
@@ -9413,11 +9465,12 @@ class _TvHomeScreenState extends State<TvHomeScreen>
       items: [
         RollDownMenuItem(
             value: 'settings', icon: Icons.settings, label: tr('Settings')),
-        // The tabs the viewer moved to More (Settings > Appearance > Tabs).
-        for (final (id, spec) in _shownMoreTabs())
-          if (_phonePillIds.contains(id))
-            RollDownMenuItem(
-                value: 'tab:$id', icon: spec.icon, label: spec.label),
+        if ((_tab == 'Home' || prefs.homeHidden) && !prefs.hideLiveTv)
+          RollDownMenuItem(value: 'tab:TV', icon: Icons.live_tv, label: _tabLabel('TV')),
+        for (final (id, spec) in [..._shownTabs(), ..._shownMoreTabs()])
+          if (const {'kids','music','hub','ondemand'}.contains(id) ||
+              (phoneDestinations.contains(id) && prefs.moreTabs.contains(id)))
+            RollDownMenuItem(value: 'tab:$id', icon: spec.icon, label: spec.label),
         if (!prefs.hideMultiview)
           RollDownMenuItem(
               value: 'multiview',
@@ -9476,37 +9529,42 @@ class _TvHomeScreenState extends State<TvHomeScreen>
     }
   }
 
-  /// Portrait phone: floating tab bar under the pages (streaming-app
-  /// style), Home first. Sports opens its own screen like the tabs
-  /// column's row. The old "More" slot (the tabs page) became the ☰ button
-  /// at the top right ([_phoneGear]); page 0 is no longer reachable.
+  Widget? _routePhoneBar(BuildContext routeContext, String active) {
+    if (!mounted || !_compact) return null;
+    return _phoneBar(context.read<AppPreferences>(), active, (id) {
+      if (!mounted || id == active || !routeContext.mounted) return;
+      Navigator.pop(routeContext);
+      _openPhoneDest(id);
+    });
+  }
+
+  PhonePillBar _phoneBar(AppPreferences prefs, String active,
+      ValueChanged<String> go, {bool floating = false}) {
+    final ar = L10n.code == 'ar';
+    final labels = {
+      'quran': (Icons.menu_book_rounded, ar ? 'القرآن' : 'Quran'),
+      'sports': (Icons.sports_soccer, ar ? 'الرياضة' : 'Sports'),
+      'Home': (Icons.home_rounded, ar ? 'الرئيسية' : 'Home'),
+      'TV Shows': (Icons.video_library_outlined, ar ? 'المسلسلات' : 'Series'),
+      'Movies': (Icons.movie_outlined, ar ? 'الأفلام' : 'Movies'),
+    };
+    return PhonePillBar(
+      frosted: floating,
+      bottomMinimum: floating ? _safeMinimum.bottom : 0,
+      items: [
+        for (final id in phoneDestinations)
+          if (id == 'TV Shows' || id == 'Movies'
+              ? !prefs.isTabHidden(id)
+              : !prefs.moreTabs.contains(id) && _destSpec(id) != null)
+            PhonePillItem(icon: labels[id]!.$1, label: labels[id]!.$2,
+                selected: active == id, onTap: () => go(id)),
+      ],
+    );
+  }
+
   Widget _buildPhoneTabBar() {
     final prefs = context.watch<AppPreferences>();
-    final onTabs = _phonePage != 0;
-    // The same slots as the TV's top pill, in the viewer's tab order and
-    // with its More ([_shownTabs]); Search and Multiview have their own
-    // places on a phone (the header's icon, the ☰ menu) and the tabs moved
-    // to More wait in the ☰ menu ([_phoneMoreTabs]).
-    bool selected(String id) => switch (id) {
-          'Home' => _tab == 'Home',
-          'TV' => onTabs && _tab == 'TV',
-          'ondemand' => onTabs && _isOnDemandTab(_tab),
-          _ => false,
-        };
-    final bar = PhonePillBar(
-        frosted: _frostedPill,
-        // The screen's SafeArea leaves the bottom to the pill then: the
-        // same margin under it either way.
-        bottomMinimum: _frostedPill ? _safeMinimum.bottom : 0,
-        items: [
-          for (final (id, spec) in _shownTabs())
-            if (_phonePillIds.contains(id))
-              PhonePillItem(
-                  icon: spec.icon,
-                  label: spec.label,
-                  selected: selected(id),
-                  onTap: () => _openPhoneDest(id)),
-        ]);
+    final bar = _phoneBar(prefs, _tab, _openPhoneDest, floating: _frostedPill);
     final sub = _phoneOnDemandItems(prefs);
     if (sub.isEmpty) return bar;
     // On Demand's choices float just above the pill; the pill part's height
@@ -9517,18 +9575,6 @@ class _TvHomeScreenState extends State<TvHomeScreen>
         children: [PhonePillSubBar(frosted: _frostedPill, items: sub), bar]);
   }
 
-  /// The main tabs that have a slot on a portrait phone.
-  static const _phonePillIds = {
-    'Home',
-    'TV',
-    'ondemand',
-    'hub',
-    'music',
-    'sports'
-  };
-
-  /// A pill slot (or a ☰ entry): Home, TV, On Demand, Media Hub, V-Musik,
-  /// Sports Trak. A tab already on screen goes on to its groups page.
   void _openPhoneDest(String id) {
     if (id == 'ondemand') {
       _openPhoneOnDemand();
@@ -9541,8 +9587,24 @@ class _TvHomeScreenState extends State<TvHomeScreen>
         _openHome();
       case 'TV':
         _phoneShowTab('TV');
+      case 'Movies':
+      case 'TV Shows':
+        _phoneShowTab(id);
+        final library = context.read<PlaylistManager>();
+        if (!kAppStoreBinary && (id == 'Movies'
+            ? library.vodGroups.isEmpty : library.seriesGroups.isEmpty)) {
+          setState(() {
+            _phonePage = 2;
+            _showFavorites = false;
+            _showHistory = false;
+          });
+        }
       case 'hub':
         _openMediaHub();
+      case 'kids':
+        _openKids();
+      case 'quran':
+        _openQuran();
       case 'music':
         _openMusic();
       case 'sports':
@@ -9693,6 +9755,21 @@ class _TvHomeScreenState extends State<TvHomeScreen>
     _returnToTv = true;
     _parkLiveChannel(resumeOnReturn: true);
     unawaited(openNews(context));
+  }
+
+  void _openKids() {
+    _returnToTv = true;
+    _parkLiveChannel(resumeOnReturn: true);
+    unawaited(Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (_) => const KidsLobby())));
+  }
+
+  void _openQuran() {
+    _returnToTv = true;
+    _parkLiveChannel(resumeOnReturn: true);
+    unawaited(Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (ctx) => QuranScreen(
+            phoneBar: _routePhoneBar(ctx, 'quran')))));
   }
 
   void _openMusic({String? query}) {
@@ -9896,7 +9973,7 @@ class _TvHomeScreenState extends State<TvHomeScreen>
   List<(String, ({IconData icon, String label}))> _columnTabs() {
     final prefs = context.read<AppPreferences>();
     return [
-      for (final id in _movingOrder ?? prefs.columnTabOrder)
+      for (final id in (_movingOrder ?? prefs.columnTabOrder).where((id) => id != 'TV'))
         if (!_compact || const ['Home', 'search', 'multiview'].contains(id))
           if (_columnSpec(id, prefs) case final spec?) (id, spec)
     ];
@@ -9970,6 +10047,8 @@ class _TvHomeScreenState extends State<TvHomeScreen>
   Future<void> _columnTabMenu(String id) async {
     final prefs = context.read<AppPreferences>();
     final options = <(String, IconData, String)>[
+      if (id == 'Home' && !prefs.hideLiveTv)
+        ('television', Icons.live_tv, _tabLabel('TV')),
       if (_columnTabs().length >= 2) ('move', Icons.swap_horiz, tr('Move')),
       if (!prefs.columnTabOrderIsDefault)
         ('reset', Icons.restart_alt, tr('Reset tab order')),
@@ -9979,6 +10058,8 @@ class _TvHomeScreenState extends State<TvHomeScreen>
         await _tabMenu(_columnSpec(id, prefs)?.label ?? '', options);
     if (!mounted || picked == null) return;
     switch (picked) {
+      case 'television':
+        _onTabChanged('TV');
       case 'move':
         _startTabMove(id);
       case 'reset':
@@ -10889,6 +10970,16 @@ class _TvHomeScreenState extends State<TvHomeScreen>
   }
 
   Widget _buildMainArea(PlaylistManager playlist, EpgService epg) {
+    if (!kAppStoreBinary && !_showHistory && !_showFavorites &&
+        ((_tab == 'Movies' && playlist.vodGroups.isEmpty) ||
+         (_tab == 'TV Shows' && playlist.seriesGroups.isEmpty))) {
+      final search = _tabSearchOpen && _tabSearchHere;
+      final library = FreeLibrary(series: _tab == 'TV Shows',
+          query: search ? _tabQuery : '');
+      return search
+          ? Column(children: [_tabSearchField(), Expanded(child: library)])
+          : library;
+    }
     if (_tabSearchOpen && _tabSearchHere) {
       return Column(children: [
         _tabSearchField(),
