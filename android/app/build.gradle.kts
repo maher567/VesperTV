@@ -12,6 +12,21 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// The JNI plugins pin API 35. Reuse the app's newer platform instead of
+// requesting another SDK download. Keep any higher plugin requirement.
+val appCompileSdk = flutter.compileSdkVersion
+for (pluginName in listOf("jni", "jni_flutter")) {
+    val library = rootProject.findProject(":$pluginName") ?: continue
+    library.pluginManager.withPlugin("com.android.library") {
+        library.extensions.getByType<com.android.build.api.variant.LibraryAndroidComponentsExtension>()
+            .finalizeDsl { dsl ->
+                if (dsl.compileSdk == 35 && appCompileSdk > 35) {
+                    dsl.compileSdk = appCompileSdk
+                }
+            }
+    }
+}
+
 // Real release signing key — see android/key.properties (gitignored,
 // never committed) for the actual secrets. Falls back to the debug
 // keystore when that file is missing (e.g. a fresh clone without it)
