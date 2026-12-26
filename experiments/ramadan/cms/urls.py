@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: GPL-3.0-only
+from django.contrib import admin
+from django.contrib.auth.views import LoginView
+from django.http import HttpResponse, JsonResponse
+from django.urls import path
+from django.views.decorators.cache import never_cache
+from adapter import MANIFEST, silence
+from .models import Audit, Episode, Series
+
+
+def show(series):
+    return dict(id=f"r27-s{series.pk}", type="series", name=series.name)
+
+
+@never_cache
+def hub(request, kind, pk=None, skip=0):
+    user = request.user
+    if request.method != "GET" or not user.has_perm("cms.watch") or user.is_staff:
+        Audit.objects.create(actor=user.pk, action="denied." + kind)
+        return JsonResponse({"error": 403}, status=403)
+    episodes = Episode.visible()
+    if kind == "manifest":
+        return JsonResponse(MANIFEST)
+    if kind == "catalog":
+        rows = Series.objects.filter(pk__in=episodes.values("series_id")).order_by("pk")
+        return JsonResponse({"metas": [show(s) for s in rows[skip:skip+50]]})
+    if kind == "meta":
+        videos = list(episodes.filter(series_id=pk).select_related("series"))
+        if videos:
+            return JsonResponse({"meta": dict(show(videos[0].series), videos=[
+                dict(id=f"r27-e{v.pk}", season=v.season, episode=v.number,
+                     title=v.title, released=v.release.isoformat()) for v in videos])})
+    elif episodes.filter(pk=pk).exists():
+        if kind == "media":
+            return HttpResponse(silence(), content_type="audio/wav")
+        url = f"http://127.0.0.1:{request.META['SERVER_PORT']}/media/r27-e{pk}.wav"
+        return JsonResponse({"streams": [dict(name="صمت تجريبي", url=url)]})
+    return JsonResponse({"error": 404}, status=404)
+
+
+urlpatterns = [
+    path("admin/", admin.site.urls),
+    path("login/", LoginView.as_view(template_name="reader.html")),
+    path("manifest.json", hub, {"kind": "manifest"}),
+    path("catalog/series/ramadan.json", hub, {"kind": "catalog"}),
+    path("catalog/series/ramadan/skip=<int:skip>.json", hub, {"kind": "catalog"}),
+    path("meta/series/r27-s<int:pk>.json", hub, {"kind": "meta"}),
+    path("stream/series/r27-e<int:pk>.json", hub, {"kind": "stream"}),
+    path("media/r27-e<int:pk>.wav", hub, {"kind": "media"}),
+]
