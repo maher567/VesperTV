@@ -1,3 +1,4 @@
+import 'package:nox_iptv/widgets/detail_trailer.dart' show TrailerVideo;
 import 'package:nox_iptv/models/archive_models.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -5,6 +6,26 @@ import 'package:nox_iptv/services/trailer_service.dart';
 import 'package:nox_iptv/widgets/trailer_button.dart';
 
 void main() {
+  testWidgets('YouTube trailer never mounts the legacy web player', (t) async {
+    var failures = 0;
+    var embeds = 0;
+    await t.pumpWidget(MaterialApp(
+      home: TrailerVideo(
+        uri: Uri.https('www.youtube.com', '/watch', {'v': 'aaaaaaaaaaa'}),
+        onPlaying: () => fail('Unexpected playback'),
+        onFinished: () => fail('Unexpected completion'),
+        onFailed: () => failures++,
+        youtubeBuilder: (doc, controller, event) {
+          embeds++;
+          return const SizedBox();
+        },
+      ),
+    ));
+    await t.pumpAndSettle();
+    expect(failures, 1);
+    expect(embeds, 0);
+  });
+
   testWidgets('missing handler hides the action; failed launch retains focus', (
     tester,
   ) async {

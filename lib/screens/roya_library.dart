@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import 'dart:io';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:html/parser.dart' as html;
-import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -221,51 +218,21 @@ class _EpisodesState extends State<_Episodes> {
     }
   }
 
-  // Only provider-published download links. Never save playback streams.
-  Future<void> download(int id) async {
+  // A publisher page is neither a file nor permission to download one.
+  Future<void> download(int id, ArchiveVideo video) async {
     if (checking != null) return;
     setState(() => checking = id);
-    String message =
-        'لم يوفّر الناشر رابط تنزيل لهذه الحلقة. يمكنك مشاهدتها داخل التطبيق.';
-    final client = http.Client();
     try {
-      final archive = widget.archive?[id];
-      if (archive != null) {
-        final uri = Uri.parse(archive.url)
-            .replace(queryParameters: {'download': '1'});
-        await downloadVideo(context, uri, archive.file);
-        return;
-      }
-      final page = royaVideo(id);
-      final response = await client
-          .get(page)
-          .timeout(const Duration(seconds: 15));
-      if (response.statusCode != 200) throw const HttpException('Unavailable');
-      final links = html
-          .parse(response.body)
-          .querySelectorAll('a[download][href]');
-      for (final link in links) {
-        final url = page.resolve(link.attributes['href']!);
-        if (url.scheme != 'https' ||
-            url.port != 443 ||
-            url.userInfo.isNotEmpty ||
-            !(url.host == 'roya.tv' || url.host.endsWith('.roya.tv')) ||
-            !url.path.toLowerCase().endsWith('.mp4'))
-          continue;
-        if (!mounted) return;
-        await downloadVideo(context, url, 'roya-$id.mp4');
-        return;
-      }
+      await downloadVideo(context, video);
     } catch (_) {
-      message = 'تعذّر تنزيل الحلقة. تحقّق من الاتصال ومساحة الحفظ.';
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذّر حفظ الحلقة. تحقّق من مساحة التخزين.')),
+        );
+      }
     } finally {
-      client.close();
       if (mounted) setState(() => checking = null);
     }
-    if (mounted)
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   Widget poster(String url) => CachedNetworkImage(
@@ -383,25 +350,21 @@ class _EpisodesState extends State<_Episodes> {
               ),
             ),
           ),
-          if (widget.shahid == null)
+          if (archive != null)
             PositionedDirectional(
               end: 4,
               bottom: 6,
               child: IconButton(
-                tooltip: archive == null
-                    ? 'التحقق من توفر التنزيل الرسمي'
-                    : 'تنزيل الحلقة',
-                onPressed: checking == null ? () => download(item.key) : null,
+                tooltip: 'تنزيل الحلقة',
+                onPressed: checking == null
+                    ? () => download(item.key, archive)
+                    : null,
                 icon: checking == item.key
                     ? const SizedBox.square(
                         dimension: 20,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : Icon(
-                        archive == null
-                            ? Icons.cloud_queue
-                            : Icons.download_outlined,
-                      ),
+                    : const Icon(Icons.download_outlined),
               ),
             ),
         ],

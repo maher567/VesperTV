@@ -173,6 +173,8 @@ void main() {
     for (final (series, episode) in [(-710, 11), (-711, 0)]) {
       await choose('saved:$series');
       expect(find.byType(SaveSeriesButton), findsOneWidget);
+      expect(find.byTooltip('التحقق من توفر التنزيل الرسمي'), findsNothing);
+      expect(find.byTooltip('تنزيل الحلقة'), findsNothing);
       await choose('library-episode-$episode');
       expect(
           find.descendant(

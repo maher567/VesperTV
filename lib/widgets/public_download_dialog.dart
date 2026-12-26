@@ -4,30 +4,56 @@ import 'dart:io';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import 'package:url_launcher/url_launcher.dart';
+import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
+
+import '../models/free_catalog.dart';
 
 import '../services/public_download.dart';
 
-Future<void> downloadVideo(BuildContext context, Uri uri, String name) async {
-  if (!Platform.isWindows) {
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
+// Only the curated library can supply a file. Never accept a page URL here.
+Future<void> downloadVideo(BuildContext context, ArchiveVideo video) async {
+  final name = video.file;
+  if ([name, video.item].any((part) =>
+          part.isEmpty ||
+          part == '.' ||
+          part == '..' ||
+          part.contains(RegExp(r'[/\\:\x00-\x1f]'))) ||
+      !name.toLowerCase().endsWith('.mp4')) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('لا يتوفر ملف مباشر مصرّح بتنزيله.')),
+    );
     return;
   }
-  final location = await getSaveLocation(
-    suggestedName: name,
-    acceptedTypeGroups: const [
-      XTypeGroup(label: 'MP4', extensions: ['mp4']),
-    ],
-  );
-  if (location == null || !context.mounted) return;
-  final path = location.path.toLowerCase().endsWith('.mp4')
-      ? location.path
-      : '${location.path}.mp4';
-  if (path != location.path && await File(path).exists()) {
-    if (context.mounted)
+  final uri = Uri.parse(video.url).replace(queryParameters: {'download': '1'});
+  final mobile = defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.iOS;
+  final String path;
+  bool overwriteConfirmed = false;
+  if (mobile) {
+    final root = await getApplicationDocumentsDirectory();
+    final dir =
+        await Directory('${root.path}/VesperDownloads').create(recursive: true);
+    path = '${dir.path}/$name';
+  } else {
+    final location = await getSaveLocation(
+      suggestedName: name,
+      acceptedTypeGroups: const [
+        XTypeGroup(label: 'MP4', extensions: ['mp4']),
+      ],
+    );
+    if (location == null || !context.mounted) return;
+    path = location.path.toLowerCase().endsWith('.mp4')
+        ? location.path
+        : '${location.path}.mp4';
+    overwriteConfirmed = path == location.path;
+  }
+  if (!overwriteConfirmed && await File(path).exists()) {
+    if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('الملف موجود بالفعل. اختر اسمًا آخر.')),
+        const SnackBar(content: Text('الملف موجود بالفعل.')),
       );
+    }
     return;
   }
   if (!context.mounted) return;
@@ -98,9 +124,8 @@ class _SaveVideoState extends State<_SaveVideo> {
 
   @override
   Widget build(BuildContext context) {
-    final fraction = size != null && size! > 0
-        ? (loaded / size!).clamp(0.0, 1.0)
-        : null;
+    final fraction =
+        size != null && size! > 0 ? (loaded / size!).clamp(0.0, 1.0) : null;
     return AlertDialog(
       title: Text(done ? 'اكتمل التنزيل' : 'تنزيل الفيديو'),
       content: SizedBox(
