@@ -135,3 +135,48 @@ production authentication scheme.
 Next step: design authenticated media delivery and expiry at the player
 boundary, with explicit renewal and revocation checks. The fixture WAV is
 synthetic silence. No video playback, production login or PostgreSQL is tested.
+
+## Opt-in local video boundary
+
+The default WAV fixture remains available. In a private disposable Linux
+environment with the same Python setup, install no new Python or Dart packages.
+The local test uses the system FFmpeg and ffprobe (tested 7.1.5 with libx264).
+No encoder or media bytes are distributed. The renderer uses the existing
+media_kit and media_kit_video dependencies. Native Linux rendering needs libmpv
+and the Flutter Linux build dependencies.
+
+From experiments/ramadan with the virtual environment active:
+
+```sh
+python video_acceptance.py
+R27_VIDEO=1 python manage.py check
+R27_VIDEO=1 python manage.py serve
+```
+
+Use the editor to publish a fictional episode. From the repository root in
+another terminal launch the **separate experiment** with
+`flutter run -d linux -t experiments/ramadan_home/video_reader.dart`.
+Sign in as reader, refresh, select an episode and choose تشغيل داخل التطبيق.
+All episodes share one generated 4-second silent pattern. The test uses
+a disposable CMS on a separate port and needs no manual server:
+
+```sh
+R27_VIDEO=1 flutter test --no-pub -r expanded experiments/ramadan_home/reader_test.dart
+```
+
+The reader resolves the stream anew via ArchiveApiService and accepts only the
+expected MP4 path on its original loopback port. Both endpoints check the
+Django session, reader permission and release on every request. No redirect,
+bearer URL, player cookie or persistent download. The entire small response
+(up to 1 MiB) is staged in a new temporary directory. The media_kit Media
+object carries only the file path. The directory is removed when the player
+route returns or opening fails. A crash may leave a temporary file. Revoking
+access blocks subsequent requests, not an in-flight response, staged file or
+buffered frames. This is unsuitable for protected production content.
+
+The widget test replaces the native open callback, inspects the Media and
+checks file cleanup. The Python test checks actual HTTP responses, the silent
+track layout and replay after logout and expiry. Neither proves visible
+rendering. Next verify the first frame, end and Back with libmpv on a disposable
+desktop. Production delivery still needs a separate review of short segment
+authorization, expiry and player buffer behavior.

@@ -5,6 +5,7 @@ from django.http import HttpResponse, JsonResponse
 from django.urls import path
 from django.views.decorators.cache import never_cache
 from adapter import MANIFEST, silence
+from .clip import CLIP
 from .models import Audit, Episode, Series
 
 
@@ -32,12 +33,16 @@ def hub(request, kind, pk=None, skip=0):
                      title=v.title, released=v.release.isoformat()) for v in videos])})
     elif episodes.filter(pk=pk).exists():
         if kind == "media":
+            if CLIP is not None:
+                return HttpResponse(CLIP, content_type="video/mp4")
             return HttpResponse(silence(), content_type="audio/wav")
-        url = f"http://127.0.0.1:{request.META['SERVER_PORT']}/media/r27-e{pk}.wav"
-        return JsonResponse({"streams": [dict(name="صمت تجريبي", url=url)]})
+        name = "فيديو اختبار صامت" if CLIP is not None else "صمت تجريبي"
+        url = f"http://127.0.0.1:{request.META['SERVER_PORT']}/media/r27-e{pk}.{EXT}"
+        return JsonResponse({"streams": [dict(name=name, url=url)]})
     return JsonResponse({"error": 404}, status=404)
 
 
+EXT = "mp4" if CLIP is not None else "wav"
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("login/", LoginView.as_view(template_name="reader.html")),
@@ -47,5 +52,5 @@ urlpatterns = [
     path("catalog/series/ramadan/skip=<int:skip>.json", hub, {"kind": "catalog"}),
     path("meta/series/r27-s<int:pk>.json", hub, {"kind": "meta"}),
     path("stream/series/r27-e<int:pk>.json", hub, {"kind": "stream"}),
-    path("media/r27-e<int:pk>.wav", hub, {"kind": "media"}),
+    path(f"media/r27-e<int:pk>.{EXT}", hub, {"kind": "media"}),
 ]

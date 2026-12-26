@@ -2,13 +2,14 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'clip_player.dart';
 import 'connected.dart' show ConnectedShelf;
 import 'main.dart' show RamadanApp;
 
 void main() => runApp(readerApp(8765));
 
-Widget readerApp(int port, {String? family}) =>
-    RamadanApp(family: family, content: ReaderScreen(port: port));
+Widget readerApp(int port, {String? family, OpenClip? open}) =>
+    RamadanApp(family: family, content: ReaderScreen(port: port, open: open));
 
 /// Private cookie jar for exactly one loopback origin. Never follow redirects.
 class ReaderSession extends http.BaseClient {
@@ -96,7 +97,9 @@ class ReaderSession extends http.BaseClient {
       }
       throw StateError('Session ended');
     }
-    return http.StreamedResponse(res, res.statusCode, request: request);
+    return http.StreamedResponse(res, res.statusCode,
+        request: request,
+        headers: {'content-type': res.headers.contentType?.mimeType ?? ''});
   }
 
   @override
@@ -108,7 +111,8 @@ class ReaderSession extends http.BaseClient {
 }
 
 class ReaderScreen extends StatefulWidget {
-  const ReaderScreen({super.key, required this.port});
+  const ReaderScreen({super.key, required this.port, this.open});
+  final OpenClip? open;
   final int port;
   @override
   State<ReaderScreen> createState() => _ReaderScreenState();
@@ -119,10 +123,11 @@ class _ReaderScreenState extends State<ReaderScreen> {
   ReaderSession? session;
   bool busy = false;
   bool signingOut = false;
+  bool opening = false;
   String error = '';
 
   Future<void> change() async {
-    if (busy) return;
+    if (busy || opening) return;
     final current = session;
     setState(() {
       busy = true;
@@ -171,12 +176,52 @@ class _ReaderScreenState extends State<ReaderScreen> {
     if (session != null && (!busy || signingOut)) {
       return Offstage(
           offstage: busy,
-          child: Column(children: [
-            Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child:
-                    TextButton(onPressed: change, child: const Text('خروج'))),
-            Expanded(child: ConnectedShelf(port: widget.port, client: session)),
+          child: Stack(children: [
+            ExcludeFocus(
+                excluding: opening,
+                child: AbsorbPointer(
+                    absorbing: opening,
+                    child: Column(children: [
+                      Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: TextButton(
+                              onPressed: change, child: const Text('خروج'))),
+                      Expanded(
+                          child: ConnectedShelf(
+                              port: widget.port,
+                              client: session,
+                              play: widget.open == null
+                                  ? null
+                                  : (api, episode) async {
+                                      if (busy || opening || session == null) {
+                                        return;
+                                      }
+                                      final current = session!;
+                                      setState(() => opening = true);
+                                      try {
+                                        await deliverClip(
+                                            context,
+                                            current.base,
+                                            current,
+                                            api,
+                                            episode,
+                                            widget.open!);
+                                      } catch (_) {
+                                        if (context.mounted &&
+                                            session == current) {
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(const SnackBar(
+                                                  content: Text(
+                                                      'تعذّر تشغيل الحلقة. تحقّق من الإتاحة وحدّث الفهرس.')));
+                                        }
+                                      } finally {
+                                        if (mounted) {
+                                          setState(() => opening = false);
+                                        }
+                                      }
+                                    })),
+                    ]))),
+            if (opening) const Center(child: CircularProgressIndicator()),
           ]));
     }
     if (busy) return const Center(child: CircularProgressIndicator());

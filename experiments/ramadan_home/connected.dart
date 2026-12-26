@@ -37,7 +37,8 @@ class _Viewer extends http.BaseClient {
 }
 
 class ConnectedShelf extends StatefulWidget {
-  const ConnectedShelf({super.key, required this.port, this.client});
+  const ConnectedShelf({super.key, required this.port, this.client, this.play});
+  final Future<void> Function(ArchiveApiService, ArchiveVideo)? play;
   final http.Client? client;
   final int port;
   @override
@@ -204,19 +205,29 @@ class _ConnectedShelfState extends State<ConnectedShelf> {
               const SizedBox(height: 24)
             ]));
       });
-  void details(BuildContext context, ArchiveVideo v) {
-    showDialog<void>(
+  void details(BuildContext context, ArchiveVideo v) async {
+    final play = widget.play;
+    final selected = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
                 key: const Key('episode-details'),
                 title: Text(v.title),
-                content: const Text(
-                    'معاينة بيانات الحلقة فقط. لا يتوفر تشغيل فيديو.'),
+                content: play != null
+                    ? const Text('فيديو اختبار صامت · ٤ ثوانٍ')
+                    : const Text(
+                        'معاينة بيانات الحلقة فقط. لا يتوفر تشغيل فيديو.'),
                 actions: [
+                  if (play != null)
+                    FilledButton(
+                        onPressed: () => Navigator.pop(ctx, true),
+                        child: const Text('تشغيل داخل التطبيق')),
                   TextButton(
                       autofocus: true,
                       onPressed: () => Navigator.pop(ctx),
                       child: const Text('رجوع'))
                 ]));
+    if (mounted && selected == true && play != null) {
+      await play(api, v);
+    }
   }
 }

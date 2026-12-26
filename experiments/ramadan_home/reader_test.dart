@@ -32,8 +32,8 @@ void main() {
   final password =
       base64Url.encode(List.generate(24, (_) => random.nextInt(256)));
   late int port;
-  setUpAll(() async {
-    await loadCaptureFonts(dir);
+  setUpAll(() => loadCaptureFonts(dir));
+  setUp(() async {
     server = await Process.start(
         'python3', ['-B', 'experiments/ramadan/reader_scenario.py']);
     server.stderr.transform(utf8.decoder).listen(stderr.write);
@@ -43,7 +43,7 @@ void main() {
     await server.stdin.flush();
     port = int.parse(await next());
   });
-  tearDownAll(() async {
+  tearDown(() async {
     server.stdin.writeln("stop");
     await server.stdin.flush();
     expect(await server.exitCode, 0);
@@ -110,6 +110,83 @@ void main() {
     expect(hits, 0);
   });
 
+  if (Platform.environment['R27_VIDEO'] == '1') {
+    testWidgets('CMS video from episode button to media_kit boundary',
+        (t) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(1280, 800);
+      addTearDown(t.view.reset);
+      final files = <File>[];
+      var valid = false;
+      Future<void> phase(String action) async {
+        final ack = await t.runAsync(() async {
+          server.stdin.writeln(action);
+          await server.stdin.flush();
+          return next();
+        });
+        expect(ack, action);
+      }
+
+      Future<void> settle() async {
+        await t.pumpAndSettle(const Duration(milliseconds: 50),
+            EnginePhase.sendSemanticsUpdate, const Duration(seconds: 2));
+      }
+
+      Future<void> finish() async {
+        await t.pump();
+        for (var n = 0;
+            n < 500 &&
+                find.byType(CircularProgressIndicator).evaluate().isNotEmpty;
+            n++) {
+          await t.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 15)));
+          await t.pump();
+        }
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+        await settle();
+      }
+
+      Future<void> play() async {
+        await t.tap(find.textContaining('المفتاح'));
+        await settle();
+        await t.tap(find.text('تشغيل داخل التطبيق'));
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 500));
+        await finish();
+      }
+
+      await phase('publish');
+      await t.pumpWidget(preview.readerApp(port, open: (_, media) async {
+        final file = File(media.uri);
+        files.add(file);
+        valid = file.isAbsolute &&
+            media.httpHeaders == null &&
+            media.extras == null &&
+            !media.uri.contains('?') &&
+            !media.uri.contains('://') &&
+            file.readAsBytesSync().length > 1024 &&
+            String.fromCharCodes(file.readAsBytesSync(), 4, 8) == 'ftyp';
+      }));
+      await t.enterText(find.byType(TextField), password);
+      await t.tap(find.text('دخول'));
+      await finish();
+      await play();
+      expect(valid, isTrue);
+      expect(files.single.existsSync(), isFalse);
+      await phase('withdraw');
+      await play();
+      expect(find.textContaining('تعذّر تشغيل الحلقة'), findsOneWidget);
+      expect(files, hasLength(1));
+      await phase('publish');
+      await phase('revoke');
+      await play();
+      expect(find.text('انتهت الجلسة أو سُحبت الصلاحية'), findsOneWidget);
+      expect(files, hasLength(1));
+      await phase('grant');
+      await phase('withdraw');
+      await t.pumpWidget(const SizedBox.shrink());
+    });
+  }
   testWidgets(
       'Django reader login, publication, withdrawal, logout, revocation and restart',
       (t) async {
