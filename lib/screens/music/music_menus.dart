@@ -7,7 +7,6 @@ import '../../l10n/l10n.dart';
 import '../../services/music/music_library.dart';
 import '../../services/music/music_models.dart';
 import '../../services/music/music_player.dart';
-import '../../services/music/music_video.dart';
 import '../../services/music/spotify_import.dart';
 import '../../services/play_on_tv/play_on_tv.dart';
 import '../../services/play_on_tv/play_on_tv_music.dart';
@@ -21,7 +20,6 @@ import '../../widgets/tv_dialog_option.dart';
 import '../../widgets/tv_text_field_gate.dart';
 import '../settings/phone_link_screen.dart';
 import 'music_page_screen.dart';
-import 'music_video_screen.dart';
 import 'music_widgets.dart' show musicUnavailableText;
 
 Widget _option(String label, IconData icon, VoidCallback onPressed,
@@ -64,10 +62,6 @@ Future<void> showSongMenu(BuildContext context, MusicTrack song,
   final library = MusicLibrary.instance;
   final liked = library?.isLiked(song.videoId) ?? false;
   final artist = song.artists.where((a) => a.id != null).firstOrNull;
-  // Only a video already known (a music video, its YouTube Music pair, or
-  // found for Now playing): the menu never waits on a lookup. Never for
-  // kids profiles.
-  final video = MusicVideos.instance.known(song);
   final choice = await showGlassMenu<String>(
     context: context,
     builder: (context) => SwallowHeldActivate(
@@ -96,9 +90,6 @@ Future<void> showSongMenu(BuildContext context, MusicTrack song,
           _option(tr('Start radio'), Icons.radio,
               () => Navigator.of(context).pop('radio'),
               autofocus: queueIndex != null && queueIndex == player.index),
-          if (video != null)
-            _option(tr('Watch the video'), Icons.smart_display_outlined,
-                () => Navigator.of(context).pop('video')),
           if (musicCanPlayOnTv)
             _option(tr('Play on TV'), Icons.cast,
                 () => Navigator.of(context).pop('tv')),
@@ -142,8 +133,6 @@ Future<void> showSongMenu(BuildContext context, MusicTrack song,
     case 'radio':
       await player.playSong(song,
           from: tr('{title} radio', {'title': song.title}));
-    case 'video':
-      await watchMusicVideo(context, song);
     case 'tv':
       if (queueIndex != null && queueIndex == player.index) {
         await sendMusicQueueToTv(context);

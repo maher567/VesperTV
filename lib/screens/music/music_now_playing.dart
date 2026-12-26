@@ -23,7 +23,6 @@ import '../../utils/refined_finish.dart';
 import '../../widgets/top_notice_overlay.dart';
 import 'music_menus.dart';
 import 'music_page_screen.dart';
-import 'music_video_screen.dart';
 import 'music_widgets.dart';
 
 enum _Panel { art, lyrics, queue, sound, info }
@@ -280,8 +279,6 @@ class _MusicNowPlayingState extends State<MusicNowPlaying> {
                   style: const TextStyle(fontSize: 16, color: Colors.white)),
             ]),
           ),
-          // The song's music video, when it has one (owner, 2026-12-05).
-          MusicVideoButton(song: song),
           _RoundButton(
             icon: Icons.more_horiz,
             label: tr('More'),

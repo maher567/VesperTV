@@ -10,34 +10,32 @@ import 'package:provider/provider.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../l10n/l10n.dart';
-import '../../models/trailer.dart';
-import '../../models/youtube_embed.dart';
+import '../../services/trailer_service.dart';
+import '../public_video.dart';
 import '../../services/app_preferences.dart';
 import '../../services/music/music_models.dart';
 import '../../services/music/music_player.dart';
 import '../../services/music/music_video.dart';
-import '../../services/youtube_streams.dart';
+import 'music_widgets.dart' show musicClock;
 import '../../utils/app_store.dart';
 import '../../widgets/detail_trailer.dart';
 import '../../widgets/top_notice_overlay.dart';
-import 'music_widgets.dart';
 
 /// Opens a song's video and says where it was when it closed.
 typedef MusicVideoShow = Future<MusicVideoResult?> Function(
     BuildContext context, String videoId, MusicTrack song);
 
-/// Plays [song]'s music video full screen (Now playing's Video button, the
-/// song menu's "Watch the video"; owner, 2026-12-05). The music pauses while
-/// it plays (music and video never together); closing it (Back, or the
-/// video's end) brings the music back: the song carries on from the video's
-/// place when the two are about as long, else from where it was
-/// ([musicResumePoint]). Music that was paused stays paused. Nothing without
-/// a known video, and never for kids profiles ([MusicVideos.known]).
+/// A provider ID alone cannot authorize video or change the audio position.
+/// Only a caller with an explicit internal player may hand off a song.
 Future<void> watchMusicVideo(BuildContext context, MusicTrack song,
     {MusicPlayer? player, MusicVideoShow? show}) async {
   if (kAppStoreBinary || !MusicPlayer.supported) return;
   final videoId = MusicVideos.instance.known(song);
   if (videoId == null) return;
+  if (show == null) {
+    TopNotice.show(publisherUnavailable);
+    return;
+  }
   final music = player ?? MusicPlayer.instance;
   // The song loaded now (playing or paused on) follows the video's place;
   // another song's video leaves the music where it was.
@@ -48,7 +46,7 @@ Future<void> watchMusicVideo(BuildContext context, MusicTrack song,
   final songLength = music.duration ?? music.current?.duration;
   if (!context.mounted) return;
   debugPrint('Music: watching video $videoId of ${song.videoId}');
-  final result = await (show ?? _showVideo)(context, videoId, song);
+  final result = await show(context, videoId, song);
   // Started again meanwhile (the notification, a headset's button): the
   // viewer chose the music, it plays on from there.
   if (music.playWhenReady) return;
@@ -62,20 +60,10 @@ Future<void> watchMusicVideo(BuildContext context, MusicTrack song,
   if (wasPlaying) await music.play();
 }
 
-Future<MusicVideoResult?> _showVideo(
-        BuildContext context, String videoId, MusicTrack song) =>
-    Navigator.of(context).push<MusicVideoResult>(PageRouteBuilder(
-      settings: const RouteSettings(name: 'music-video'),
-      pageBuilder: (_, __, ___) =>
-          MusicVideoScreen(videoId: videoId, song: song),
-      transitionsBuilder: (_, animation, __, child) =>
-          FadeTransition(opacity: animation, child: child),
-    ));
-
 /// What [MusicVideoScreen] drives: [TrailerVideoState]'s controls (tests
 /// pass their own).
 abstract class MusicVideoControls {
-  /// Null while unknown (before the picture, YouTube's web player).
+  /// Null while unknown (before the first frame).
   Duration? get position;
   Duration? get duration;
   bool? get playing;
@@ -93,9 +81,7 @@ typedef MusicVideoMaker = MusicVideoView Function(Uri uri,
     required VoidCallback onFinished,
     required VoidCallback onFailed});
 
-/// The trailers' player ([TrailerVideo]): YouTube's own file of the video in
-/// our player (Android's texture player, computers' mpv), or YouTube's web
-/// player for a YouTube link. The whole picture shows (no crop).
+/// Internal player for a supplied direct stream.
 MusicVideoView _trailerVideo(Uri uri,
     {required VoidCallback onPlaying,
     required VoidCallback onFinished,
@@ -136,15 +122,7 @@ class _TrailerControls implements MusicVideoControls {
   Future<void> seekTo(Duration to) async => _video?.seekTo(to);
 }
 
-/// A song's music video, full screen: YouTube's own HD files of it (the
-/// Vision Pro client's HLS, [YouTubeStreams.resolve]) in the trailers'
-/// player, as title pages play a trailer; YouTube's web player when there is
-/// no file or it won't start (once). The remote: OK / Play-Pause pause it,
-/// Left / Right and rewind / fast-forward skip 10 s, Up / Down show the bar,
-/// Back closes (through the page's PopScope, like every page). Touch and
-/// mouse: a tap / the mouse shows the bar (Close, 10 s back, Play / Pause,
-/// 10 s forward, the seek bar). It closes by itself at the end, saying where
-/// the video was ([MusicVideoResult]).
+/// Only a direct source supplied by the caller can open this screen.
 class MusicVideoScreen extends StatefulWidget {
   const MusicVideoScreen({
     super.key,
@@ -159,8 +137,8 @@ class MusicVideoScreen extends StatefulWidget {
   /// The song it is the video of (its title on the bar).
   final MusicTrack song;
 
-  /// YouTube's files of the video; tests pass their own.
-  final Future<YouTubeTrailerStream?> Function(String videoId)? stream;
+  /// Caller must validate source rights before supplying a direct stream.
+  final Future<Uri?> Function(String videoId)? stream;
 
   /// Tests: the video in place of [TrailerVideo].
   final MusicVideoMaker? maker;
@@ -173,9 +151,6 @@ class _MusicVideoScreenState extends State<MusicVideoScreen> {
   final _focus = FocusNode(debugLabel: 'music-video');
   final _music = MusicPlayer.instance;
   MusicVideoView? _video;
-
-  /// YouTube's web player stands in (its file was missing or didn't start).
-  bool _web = false;
 
   /// The picture came.
   bool _started = false;
@@ -237,48 +212,30 @@ class _MusicVideoScreenState extends State<MusicVideoScreen> {
   }
 
   Future<void> _open() async {
-    YouTubeTrailerStream? stream;
+    Uri? file;
     try {
-      stream = kAppStoreBinary
-          ? null
-          : await (widget.stream ??
-              YouTubeStreams.instance.resolve)(widget.videoId);
-    } catch (_) {/* YouTube's web player next. */}
-    if (!mounted || _closing) return;
-    final file = stream?.large;
-    if (file != null) {
-      _show(file);
-    } else {
-      _fallBack();
+      if (!kAppStoreBinary) {
+        file = await widget.stream?.call(widget.videoId);
+      }
+    } catch (_) {
+      // A failed direct source has no web fallback.
     }
-  }
-
-  void _show(Uri uri, {bool web = false}) {
+    if (!mounted || _closing) return;
+    if (file == null || !TrailerService.isDirect(file)) {
+      _cannotPlay();
+      return;
+    }
+    final uri = file;
     setState(() {
-      _web = web;
       _started = false;
       _video = (widget.maker ?? _trailerVideo)(uri,
           onPlaying: _playing, onFinished: _finished, onFailed: _failed);
     });
   }
 
-  /// YouTube's own player when its file is missing or won't start, once (as
-  /// title pages fall back for a trailer).
-  void _fallBack() {
-    if (_web || TrailerLinks.videoId(widget.videoId) == null) {
-      return _cannotPlay();
-    }
-    debugPrint('Music: video ${widget.videoId}: YouTube player, no file');
-    YouTubeStreams.instance.forget(widget.videoId);
-    _show(YouTubeEmbedDocument(widget.videoId).externalUrl, web: true);
-  }
-
   void _cannotPlay() {
     if (_closing) return;
-    TopNotice.show(YouTubeStreams.instance.botCheck
-        ? tr(
-            "The music service is refusing this network: it asks to confirm you're not a bot. Try another network, like your phone's hotspot or a VPN. Already on a VPN? Try another server.")
-        : tr("Couldn't play the video."));
+    TopNotice.show(publisherUnavailable);
     _close();
   }
 
@@ -289,8 +246,6 @@ class _MusicVideoScreenState extends State<MusicVideoScreen> {
   }
 
   void _finished() {
-    // Before any picture it's YouTube's web player giving up (it says
-    // "ended" and "error" the same way).
     if (!_started) return _failed();
     _close(ended: true);
   }
@@ -299,7 +254,7 @@ class _MusicVideoScreenState extends State<MusicVideoScreen> {
     if (_closing) return;
     // A drop midway: back to the song, from this place.
     if (_started) return _close();
-    _fallBack();
+    _cannotPlay();
   }
 
   /// The music started again (the notification, a headset): never both.
@@ -312,7 +267,7 @@ class _MusicVideoScreenState extends State<MusicVideoScreen> {
   void _close({bool ended = false}) {
     if (_closing || !mounted) return;
     _closing = true;
-    final controls = _video?.controls;
+    final controls = _started ? _video?.controls : null;
     final result = MusicVideoResult(
         position: controls?.position,
         duration: controls?.duration,
@@ -456,7 +411,6 @@ class _MusicVideoScreenState extends State<MusicVideoScreen> {
     final controls = _video?.controls;
     final at = controls?.position;
     final length = controls?.duration;
-    // YouTube's web player doesn't say: it plays until told otherwise.
     final playing = controls?.playing ?? true;
     final song = widget.song;
     Widget button(IconData icon, String label, VoidCallback onTap,
@@ -544,95 +498,6 @@ class _MusicVideoScreenState extends State<MusicVideoScreen> {
             ]),
           ),
         ]),
-      ),
-    );
-  }
-}
-
-/// Now playing's Video button: shown once the song playing is known to have
-/// a music video ([MusicVideos.find], asked once per song), hidden
-/// otherwise and for kids profiles.
-class MusicVideoButton extends StatefulWidget {
-  const MusicVideoButton({super.key, required this.song});
-
-  final MusicTrack song;
-
-  @override
-  State<MusicVideoButton> createState() => _MusicVideoButtonState();
-}
-
-class _MusicVideoButtonState extends State<MusicVideoButton> {
-  late final MusicVideos _videos = MusicVideos.instance;
-
-  @override
-  void initState() {
-    super.initState();
-    _videos.addListener(_changed);
-    _ask();
-  }
-
-  @override
-  void didUpdateWidget(MusicVideoButton old) {
-    super.didUpdateWidget(old);
-    if (old.song.videoId != widget.song.videoId) _ask();
-  }
-
-  @override
-  void dispose() {
-    _videos.removeListener(_changed);
-    super.dispose();
-  }
-
-  void _changed() {
-    if (mounted) setState(() {});
-  }
-
-  void _ask() {
-    final song = widget.song;
-    if (kAppStoreBinary || _videos.settled(song)) return;
-    unawaited(_videos.find(song).then((id) {
-      // Kept on the queue's copy too: the saved queue still knows it.
-      if (id != null && MusicPlayer.supported) {
-        MusicPlayer.instance.noteMusicVideo(song.videoId, id);
-      }
-    }));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (_videos.known(widget.song) == null) return const SizedBox.shrink();
-    final label = tr('Watch the video');
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: Tooltip(
-        message: label,
-        child: Semantics(
-          button: true,
-          label: label,
-          child: MusicTile(
-            key: const ValueKey('music-video-button'),
-            onTap: () => unawaited(watchMusicVideo(context, widget.song)),
-            radius: 24,
-            builder: (context, focused) => Container(
-              height: 48,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(24),
-              ),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                const Icon(Icons.smart_display_outlined,
-                    color: Colors.white, size: 22),
-                const SizedBox(width: 8),
-                Text(tr('Video'),
-                    style: const TextStyle(
-                        fontSize: 16,
-                        color: Colors.white,
-                        fontWeight: FontWeight.w600)),
-              ]),
-            ),
-          ),
-        ),
       ),
     );
   }

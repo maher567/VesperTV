@@ -8,6 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:nox_iptv/screens/music/music_now_playing.dart';
+import 'package:nox_iptv/screens/music/music_official_player.dart';
+import 'package:nox_iptv/screens/music/music_menus.dart';
 import 'package:nox_iptv/screens/music/music_video_screen.dart';
 import 'package:nox_iptv/services/app_preferences.dart';
 import 'package:nox_iptv/services/music/music_engine.dart';
@@ -18,7 +20,6 @@ import 'package:nox_iptv/services/music/music_video.dart';
 import 'package:nox_iptv/services/music/ytm_client.dart';
 import 'package:nox_iptv/services/music/ytm_parser.dart';
 import 'package:nox_iptv/services/storage_service.dart';
-import 'package:nox_iptv/services/youtube_streams.dart';
 import 'package:nox_iptv/widgets/top_notice_overlay.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -267,6 +268,29 @@ void main() {
       expect(point(null), const Duration(seconds: 50));
     });
 
+    testWidgets(
+        'Windows fallback and stale video request never leave the app or change audio',
+        (tester) async {
+      final run = await _Run.start(tester);
+      addTearDown(run.player.debugReset);
+      final before = List.of(run.engine.calls);
+      for (final action in <Future<void> Function()>[
+        () => offerOfficialMusic(run.context, 'aaaaaaaaaaa', 'Fixture'),
+        () => watchMusicVideo(run.context, run.song, player: run.player),
+      ]) {
+        TopNotice.current.value = null;
+        final done = action();
+        await tester.pump();
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(find.byType(MusicVideoScreen), findsNothing);
+        await done;
+        expect(TopNotice.current.value?.text,
+            'لا يتوفر فيديو مباشر مصرّح به داخل التطبيق');
+        expect(run.engine.calls, before);
+        expect(run.player.position, const Duration(seconds: 50));
+      }
+    });
+
     testWidgets('the music pauses, then plays on from the mapped place',
         (tester) async {
       final run = await _Run.start(tester);
@@ -361,40 +385,38 @@ void main() {
 
     final button = find.byKey(const ValueKey('music-video-button'));
 
-    testWidgets('shown for a song with a video', (tester) async {
-      MusicVideos.instance = MusicVideos(ytm: _VideoYtm());
-      await nowPlaying(
-          tester,
-          song('J7p4bzqLvCw', 'Blinding Lights', 'The Weeknd',
-              video: '4NRXx6U8ABQ'));
-      expect(button, findsOneWidget);
-      expect(find.text('Video'), findsOneWidget);
-    });
-
-    testWidgets('looked up once, shown when found, kept on the queue',
+    testWidgets('provider IDs expose no video in Now playing or the song menu',
         (tester) async {
-      final searches = fixture('videos_search.json')! as Map;
-      final ytm = _VideoYtm(search: parseSearch(searches['blinding']));
-      MusicVideos.instance = MusicVideos(ytm: ytm);
-      await nowPlaying(
-          tester, song('J7p4bzqLvCw', 'Blinding Lights', 'The Weeknd'));
-      await tester.pump();
-      expect(button, findsOneWidget);
-      expect(ytm.asked, ['search Blinding Lights The Weeknd']);
-      expect(MusicPlayer.instance.current?.musicVideoId, '4NRXx6U8ABQ');
-      // The queue's save (2 s later) carries it.
-      await tester.pump(const Duration(seconds: 3));
-      final saved = jsonDecode(MusicPlayer.storageHook!.getMusicQueue()!);
-      expect((saved['songs'] as List).first['mv'], '4NRXx6U8ABQ');
-    });
-
-    testWidgets('hidden without a video', (tester) async {
       final ytm = _VideoYtm();
       MusicVideos.instance = MusicVideos(ytm: ytm);
-      await nowPlaying(tester, song('v6HFc5I0hr8', 'Ghost', 'The Weeknd'));
-      await tester.pump();
-      expect(ytm.asked, ['search Ghost The Weeknd']);
+      final current =
+          song('aaaaaaaaaaa', 'Demo', 'Fixture', video: 'bbbbbbbbbbb');
+      await nowPlaying(tester, current);
       expect(button, findsNothing);
+      expect(find.text('Video'), findsNothing);
+      final context = tester.element(find.byType(MusicNowPlaying));
+      final menu = showSongMenu(context, current, queueIndex: 0);
+      await tester.pumpAndSettle();
+      expect(find.text('Start radio'), findsOneWidget);
+      expect(find.text('Watch the video'), findsNothing);
+      expect(find.byIcon(Icons.smart_display_outlined), findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await menu;
+      expect(ytm.asked, isEmpty);
+    });
+
+    testWidgets('no video lookup or queue change for an audio track',
+        (tester) async {
+      final ytm = _VideoYtm();
+      MusicVideos.instance = MusicVideos(ytm: ytm);
+      await nowPlaying(tester, song('aaaaaaaaaaa', 'Demo', 'Fixture'));
+      await tester.pump(const Duration(seconds: 3));
+      expect(button, findsNothing);
+      expect(ytm.asked, isEmpty);
+      expect(MusicPlayer.instance.current?.musicVideoId, isNull);
+      final saved = jsonDecode(MusicPlayer.storageHook!.getMusicQueue()!);
+      expect((saved['songs'] as List).first['mv'], isNull);
     });
 
     testWidgets('hidden for kids profiles', (tester) async {
@@ -410,7 +432,7 @@ void main() {
 
   group('the video page', () {
     Future<Future<MusicVideoResult?>> open(WidgetTester tester,
-        {required _FakeVideo video, YouTubeTrailerStream? stream}) async {
+        {required _FakeVideo video, Uri? stream}) async {
       late BuildContext context;
       await tester.pumpWidget(MaterialApp(home: Builder(builder: (c) {
         context = c;
@@ -430,14 +452,13 @@ void main() {
       return result;
     }
 
-    final file = YouTubeTrailerStream(
-        hls: Uri.parse('https://manifest.example/hls/index.m3u8'));
+    final file = (Uri.parse('https://manifest.example/hls/index.m3u8'));
 
     testWidgets('the remote: OK pauses, Left / Right skip, Back says where',
         (tester) async {
       final video = _FakeVideo();
       final result = await open(tester, video: video, stream: file);
-      expect(video.uri, file.hls);
+      expect(video.uri, file);
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
       video.onPlaying!();
       await tester.pump();
@@ -470,18 +491,20 @@ void main() {
       expect(closed?.position, const Duration(seconds: 263));
     });
 
-    testWidgets('no file: YouTube\'s own player, then it gives up',
+    testWidgets(
+        'no file or YouTube link refuses before rendering without progress',
         (tester) async {
-      final video = _FakeVideo()..at = null;
-      final result = await open(tester, video: video);
-      expect(
-          video.uri.toString(), 'https://www.youtube.com/watch?v=4NRXx6U8ABQ');
-      // YouTube's web player ends before any picture: an error.
-      video.onFinished!();
-      await tester.pumpAndSettle();
-      final closed = await result;
-      expect(closed?.position, isNull);
-      expect(TopNotice.current.value?.text, "Couldn't play the video.");
+      for (final source in [null, Uri.https('www.youtube.com', '/watch')]) {
+        final video = _FakeVideo();
+        final result = await open(tester, video: video, stream: source);
+        await tester.pumpAndSettle();
+        expect(video.uri, isNull);
+        final closed = await result;
+        expect(closed?.position, isNull);
+        expect(closed?.ended, isFalse);
+        expect(TopNotice.current.value?.text,
+            'لا يتوفر فيديو مباشر مصرّح به داخل التطبيق');
+      }
     });
   });
 }
