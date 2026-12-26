@@ -40,7 +40,18 @@ def run(db):
                     break
                 if action == "stop":
                     return
-                if action == "expand":
+                if action == "pages":
+                    from cms.models import Series, Episode
+                    from django.utils.timezone import now
+                    titles = Series.objects.bulk_create([
+                        Series(name=f"مسلسل تجريبي {n}") for n in range(2, 53)])
+                    Episode.objects.bulk_create([
+                        Episode(series=title, season=1, number=1, release=now(),
+                                title=f"قصة {title.pk}") for title in titles])
+                elif action == "hideLast":
+                    from cms.models import Episode
+                    Episode.objects.filter(series_id=52).update(release=None)
+                elif action == "expand":
                     for name in ("ظل النخيل", "ليالي القمر"):
                         editor.request("/admin/cms/series/add/", 302, name=name, _save="save")
                     for series, number, title in [(2, 1, "الوعد"), (2, 2, "المسافر"),

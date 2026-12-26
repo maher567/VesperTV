@@ -66,10 +66,20 @@ installed Noto Sans Arabic, DejaVu Sans and Flutter Material Icons and saves
 ramadan-catalog-wide.png and ramadan-catalog-phone.png after publishing. The harness applies a dark theme and local fonts.
 Do not include this file in a commit.
 
-The connected shelf shows the first local catalog page (up to 50 series).
+The connected shelf requests 50 series at a time. عرض المزيد requests the
+next offset and focuses the first new title. Refresh discards extra pages
+and ignores delayed page responses. IDs are deduplicated in server order.
+Offset pagination is not a snapshot. After edits, refresh from the first
+page to pick up rows that moved across a boundary. An exact multiple of
+50 can require one empty request to discover the end.
 Select a title with touch or remote OK to fetch only that series. Refresh
 removes stale content and keeps the selection by series ID when still visible.
-The app route scenario creates three series and five episodes through Django
+The video scenario creates three series and five episodes through Django
 admin. It checks selection, return focus, withdrawal and permission loss.
 For the separate fast-failure and retry check run
 `flutter test --no-pub test/ramadan_shelf_test.dart`.
+
+For the 52-title synthetic scenario, use the app_route_test command above
+with --plain-name 'CMS second page'. It seeds bulk fixture rows directly in
+the disposable test database and exercises reader requests through Django.
+The shelf widget test also simulates a 503, overlap and a late response.

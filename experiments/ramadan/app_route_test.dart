@@ -118,8 +118,7 @@ void main() {
     expect(hits, 0);
   });
 
-  testWidgets('CMS video from episode button to isolated Android boundary',
-      (t) async {
+  Future<void> journey(WidgetTester t, {bool pages = false}) async {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(1280, 720);
     addTearDown(t.view.reset);
@@ -208,6 +207,46 @@ void main() {
     }
 
     await phase('publish');
+    if (pages) {
+      await phase('pages');
+      await refresh();
+      final more = find.byKey(const ValueKey('more'));
+      final last = find.byKey(const ValueKey('r27-s52'));
+      Future<void> tapVisible(Finder target) async {
+        await t.ensureVisible(target);
+        await settle();
+        await t.tap(target);
+        await finish();
+      }
+
+      expect(last, findsNothing);
+      await tapVisible(more);
+      expect(more, findsNothing);
+      expect(last, findsOneWidget);
+      final next = find.byKey(const ValueKey('r27-s51'));
+      expect(Focus.of(t.element(next)).hasPrimaryFocus, isTrue);
+      await t.sendKeyEvent(LogicalKeyboardKey.select);
+      await finish();
+      expect(find.text('قصة 51'), findsOneWidget);
+      await tapVisible(last);
+      expect(find.text('قصة 51'), findsNothing);
+      expect(find.text('قصة 52'), findsOneWidget);
+      expect(find.text('المفتاح'), findsNothing);
+      await phase('hideLast');
+      await tapVisible(find.text('تحديث'));
+      expect(last, findsNothing);
+      expect(find.text('قصة 52'), findsNothing);
+      await tapVisible(more);
+      expect(next, findsOneWidget);
+      expect(last, findsNothing);
+      await tapVisible(find.text('تحديث'));
+      await phase('revoke');
+      await tapVisible(more);
+      expect(find.text('انتهت الجلسة أو سُحبت الصلاحية'), findsOneWidget);
+      expect(find.byKey(const ValueKey('r27-s1')), findsNothing);
+      expect(files, isEmpty);
+      return;
+    }
     await phase('expand');
     await refresh();
     final first = find.byKey(const ValueKey('r27-s1'));
@@ -303,7 +342,12 @@ void main() {
     await t.pageBack();
     await settle();
     expect(find.text('الحلقة ١ · المفتاح'), findsOneWidget);
-  });
+  }
+
+  testWidgets('CMS video from episode button to isolated Android boundary',
+      (t) => journey(t));
+  testWidgets('CMS second page via remote, refresh, withdrawal and revocation',
+      (t) => journey(t, pages: true));
 }
 
 class _Platform extends VideoPlayerPlatform {

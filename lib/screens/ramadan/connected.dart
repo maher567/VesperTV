@@ -23,12 +23,65 @@ class _ConnectedShelfState extends State<ConnectedShelf> {
   Future<List<ArchiveMeta>>? load;
   late String base;
   Future<ArchiveMeta>? episodes;
+  late ArchiveCatalog catalog;
+  final titles = <String, ArchiveMeta>{};
+  int skip = 0;
+  bool more = false, paging = false, failed = false;
+  String? nextFocus;
+
+  void append(List<ArchiveMeta> page) {
+    // Count source rows, including overlapping IDs after editorial changes.
+    skip += page.length;
+    more = page.length == 50;
+    for (final row in page) {
+      titles.putIfAbsent(row.id, () => row);
+    }
+  }
+
+  void refresh() {
+    setState(() {
+      load = null;
+      episodes = null;
+      nextFocus = null;
+      titles.clear();
+      skip = 0;
+      more = paging = failed = false;
+    });
+  }
+
+  Future<void> fetchMore(FocusNode button) async {
+    final generation = load;
+    if (generation == null || paging || !more) return;
+    setState(() {
+      paging = true;
+      failed = false;
+    });
+    try {
+      final page = await api.fetchCatalog(base, catalog, skip: skip);
+      if (!mounted || generation != load) return;
+      final firstNew =
+          page.where((row) => !titles.containsKey(row.id)).firstOrNull;
+      setState(() {
+        nextFocus = button.hasFocus ? firstNew?.id : null;
+        append(page);
+        paging = false;
+      });
+    } catch (_) {
+      if (!mounted || generation != load) return;
+      setState(() {
+        paging = false;
+        failed = true;
+      });
+    }
+  }
 
   Future<List<ArchiveMeta>> fetch() async {
     final source = await api
         .fetchManifest('http://127.0.0.1:${widget.port}/manifest.json');
     base = source.baseUrl;
-    final rows = await api.fetchCatalog(base, source.catalogs.single);
+    catalog = source.catalogs.single;
+    final rows = await api.fetchCatalog(base, catalog);
+    append(rows);
     if (rows.isNotEmpty && mounted) {
       select(rows.where((row) => row.id == selected).firstOrNull ?? rows.first);
     }
@@ -61,7 +114,7 @@ class _ConnectedShelfState extends State<ConnectedShelf> {
         final busy = snapshot.connectionState != ConnectionState.done;
         final rows = busy
             ? const <ArchiveMeta>[]
-            : snapshot.data ?? const <ArchiveMeta>[];
+            : titles.values.toList(growable: false);
         final phone = MediaQuery.sizeOf(context).width < 760;
         final inset = phone ? 16.0 : 44.0;
         final index = rows.indexWhere((row) => row.id == selected);
@@ -79,9 +132,7 @@ class _ConnectedShelfState extends State<ConnectedShelf> {
                           RemoteTile(
                               id: 'reload',
                               initial: rows.isEmpty,
-                              onOpen: (_) => setState(() {
-                                    load = null;
-                                  }),
+                              onOpen: (_) => refresh(),
                               child: Padding(
                                   padding: const EdgeInsets.all(10),
                                   child: Row(children: [
@@ -110,6 +161,7 @@ class _ConnectedShelfState extends State<ConnectedShelf> {
                                       key: ValueKey("series-${row.id}"),
                                       id: row.id,
                                       initial: i == index,
+                                      focusOnMount: row.id == nextFocus,
                                       onOpen: (_) {
                                         if (selected != row.id) {
                                           setState(() => select(row));
@@ -125,6 +177,26 @@ class _ConnectedShelfState extends State<ConnectedShelf> {
                                               i == 0))),
                           ]);
                         }),
+                        if (more)
+                          Center(
+                              child: RemoteTile(
+                                  key: const ValueKey('paging'),
+                                  id: 'more',
+                                  onOpen: fetchMore,
+                                  child: Padding(
+                                      padding: const EdgeInsets.all(14),
+                                      child: paging
+                                          ? const SizedBox.square(
+                                              dimension: 24,
+                                              child: CircularProgressIndicator(
+                                                  color: rose))
+                                          : Text(
+                                              failed
+                                                  ? 'تعذّر تحميل المزيد · إعادة المحاولة'
+                                                  : 'عرض المزيد',
+                                              style: const TextStyle(
+                                                  color: ivory,
+                                                  fontSize: 18))))),
                         const SizedBox(height: 24),
                         label('حلقات  ·  ${rows[index].name}', phone ? 19 : 25,
                             bold: true),
@@ -290,17 +362,24 @@ class RemoteTile extends StatefulWidget {
       required this.id,
       required this.onOpen,
       required this.child,
+      this.focusOnMount = false,
       this.initial = false});
   final String id;
   final ValueChanged<FocusNode> onOpen;
   final Widget child;
-  final bool initial;
+  final bool initial, focusOnMount;
   @override
   State<RemoteTile> createState() => _RemoteTileState();
 }
 
 class _RemoteTileState extends State<RemoteTile> {
   final node = FocusNode();
+  @override
+  void initState() {
+    super.initState();
+    if (widget.focusOnMount) node.requestFocus();
+  }
+
   @override
   void dispose() {
     node.dispose();
