@@ -1,0 +1,242 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'clip_player.dart';
+import 'connected.dart' show ConnectedShelf;
+
+/// Private cookie jar for exactly one loopback origin. Never follow redirects.
+class ReaderSession extends http.BaseClient {
+  ReaderSession(int port, this.expired)
+      : base = Uri(scheme: 'http', host: '127.0.0.1', port: port);
+  final Uri base;
+  final VoidCallback expired;
+  final _io = HttpClient()
+    ..connectionTimeout = const Duration(seconds: 5)
+    ..findProxy = (_) => 'DIRECT';
+  final _jar = <String, String>{};
+  bool closed = false;
+
+  Future<HttpClientResponse> _request(Uri uri,
+      [Map<String, String>? form]) async {
+    if (closed || uri.origin != base.origin || uri.userInfo.isNotEmpty) {
+      throw StateError('Unexpected origin');
+    }
+    final req = await _io.openUrl(form == null ? 'GET' : 'POST', uri);
+    req.followRedirects = false;
+    for (final c in _jar.entries) {
+      req.cookies.add(Cookie(c.key, c.value));
+    }
+    if (form != null) {
+      req.headers.contentType =
+          ContentType('application', 'x-www-form-urlencoded');
+      req.headers.set('X-CSRFToken', _jar['r27csrf']!);
+      // wsgiref reads the declared body length. URI form encoding is ASCII.
+      final body = Uri(queryParameters: form).query;
+      req.contentLength = body.length;
+      req.add(body.codeUnits);
+    }
+    final res = await req.close().timeout(const Duration(seconds: 8));
+    if (!closed && uri.path == '/login/') {
+      for (final c in res.cookies) {
+        if (c.domain == null &&
+            c.path == '/' &&
+            !c.secure &&
+            const {'r27session', 'r27csrf'}.contains(c.name)) {
+          _jar[c.name] = c.value;
+        }
+      }
+    }
+    return res;
+  }
+
+  Future<void> login(String password) async {
+    final uri = base.resolve('/login/');
+    final page = await _request(uri);
+    await page.drain<void>();
+    if (page.statusCode != 200 || !_jar.containsKey('r27csrf')) {
+      throw StateError('Login unavailable');
+    }
+    final res =
+        await _request(uri, {'username': 'reader', 'password': password});
+    await res.drain<void>();
+    if (res.statusCode != 302 ||
+        res.headers.value('location') != '/manifest.json' ||
+        !_jar.containsKey('r27session')) {
+      throw StateError('Login failed');
+    }
+  }
+
+  Future<void> logout() async {
+    try {
+      final res = await _request(base.resolve('/logout/'), {});
+      await res.drain<void>();
+      if (res.statusCode != 302 || res.headers.value('location') != '/login/') {
+        throw StateError('Logout failed');
+      }
+    } finally {
+      close();
+    }
+  }
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    if (request.method != 'GET') throw StateError('Read only');
+    final res = await _request(request.url);
+    if (res.statusCode == 401 || res.statusCode == 403 || res.isRedirect) {
+      await res.drain<void>();
+      if (!closed) {
+        close();
+        expired();
+      }
+      throw StateError('Session ended');
+    }
+    return http.StreamedResponse(res, res.statusCode,
+        request: request,
+        headers: {'content-type': res.headers.contentType?.mimeType ?? ''});
+  }
+
+  @override
+  void close() {
+    closed = true;
+    _jar.clear();
+    _io.close(force: true);
+  }
+}
+
+class ReaderScreen extends StatefulWidget {
+  const ReaderScreen({super.key, required this.port, this.open});
+  final OpenClip? open;
+  final int port;
+  @override
+  State<ReaderScreen> createState() => _ReaderScreenState();
+}
+
+class _ReaderScreenState extends State<ReaderScreen> {
+  final password = TextEditingController();
+  ReaderSession? session;
+  bool busy = false;
+  bool signingOut = false;
+  bool opening = false;
+  String error = '';
+
+  Future<void> change() async {
+    if (busy || opening) return;
+    final current = session;
+    setState(() {
+      busy = true;
+      signingOut = current != null;
+      error = '';
+    });
+    try {
+      if (current != null) {
+        await current.logout();
+        session = null;
+      } else {
+        final value = password.text;
+        password.clear();
+        final next = ReaderSession(widget.port, () {
+          if (mounted) {
+            setState(() {
+              session = null;
+              error = 'انتهت الجلسة أو سُحبت الصلاحية';
+            });
+          }
+        });
+        session = next;
+        await next.login(value);
+      }
+    } catch (_) {
+      session?.close();
+      session = null;
+      error = current == null
+          ? 'تعذّر الدخول'
+          : 'خرجت محليًا وتعذّر تأكيد الخروج على الخادم';
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    password.dispose();
+    session?.close();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Keep the shelf mounted but hidden until the CSRF logout finishes.
+    if (session != null && (!busy || signingOut)) {
+      return Offstage(
+          offstage: busy,
+          child: Stack(children: [
+            ExcludeFocus(
+                excluding: opening,
+                child: AbsorbPointer(
+                    absorbing: opening,
+                    child: Column(children: [
+                      Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: TextButton(
+                              onPressed: change, child: const Text('خروج'))),
+                      Expanded(
+                          child: ConnectedShelf(
+                              port: widget.port,
+                              client: session!,
+                              play: widget.open == null
+                                  ? null
+                                  : (api, episode) async {
+                                      if (busy || opening || session == null) {
+                                        return;
+                                      }
+                                      final current = session!;
+                                      setState(() => opening = true);
+                                      try {
+                                        await deliverClip(
+                                            context,
+                                            current.base,
+                                            current,
+                                            api,
+                                            episode,
+                                            widget.open!);
+                                      } catch (_) {
+                                        if (context.mounted &&
+                                            session == current) {
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(const SnackBar(
+                                                  content: Text(
+                                                      'تعذّر تشغيل الحلقة. تحقّق من الإتاحة وحدّث الفهرس.')));
+                                        }
+                                      } finally {
+                                        if (mounted) {
+                                          setState(() => opening = false);
+                                        }
+                                      }
+                                    })),
+                    ]))),
+            if (opening) const Center(child: CircularProgressIndicator()),
+          ]));
+    }
+    if (busy) return const Center(child: CircularProgressIndicator());
+    return Center(
+        child: SingleChildScrollView(
+            child: SizedBox(
+                width: 320,
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const Text('معاينة رمضان · دخول القارئ'),
+                  TextField(
+                      controller: password,
+                      obscureText: true,
+                      autofillHints: null,
+                      enableIMEPersonalizedLearning: false,
+                      enableSuggestions: false,
+                      autocorrect: false,
+                      decoration: const InputDecoration(
+                          labelText: 'كلمة المرور المحلية'),
+                      onSubmitted: (_) => change()),
+                  if (error.isNotEmpty) Text(error),
+                  FilledButton(onPressed: change, child: const Text('دخول')),
+                ]))));
+  }
+}

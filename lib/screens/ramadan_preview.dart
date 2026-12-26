@@ -9,10 +9,26 @@ import 'package:media_kit_video/media_kit_video.dart' as mv;
 import 'package:video_player_hdr/video_player_hdr.dart';
 import '../services/desktop_stream_setup.dart';
 import '../utils/desktop_platform.dart';
+import '../utils/alpha_build.dart';
+import 'ramadan/reader.dart';
 import 'preview_scene.dart';
 
+bool get previewEnabled => kAlphaBuild && kAndroidDebugBuild;
+bool get cmsPreviewEnabled =>
+    previewEnabled && const bool.fromEnvironment('VESPER_LOCAL_CMS');
+
+MaterialPageRoute<void> previewRoute(
+    {int port = 8765,
+    VideoPlayerHdrController Function(File)? controllerForTest}) {
+  if (!previewEnabled) throw StateError('Preview disabled');
+  return MaterialPageRoute<void>(
+      builder: (_) =>
+          RamadanPreview(port: port, controllerForTest: controllerForTest));
+}
+
 class RamadanPreview extends StatefulWidget {
-  const RamadanPreview({super.key, this.controllerForTest});
+  const RamadanPreview({super.key, this.controllerForTest, this.port = 8765});
+  final int port;
   @visibleForTesting
   final VideoPlayerHdrController Function(File)? controllerForTest;
 
@@ -35,7 +51,7 @@ class _RamadanPreviewState extends State<RamadanPreview> {
           bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
           flush: true);
       if (mounted && ModalRoute.of(context)?.isCurrent == true) {
-        await _showClip(file);
+        await _showClip(context, file, widget.controllerForTest);
       }
     } catch (_) {
       if (mounted && ModalRoute.of(context)?.isCurrent == true) {
@@ -49,72 +65,6 @@ class _RamadanPreviewState extends State<RamadanPreview> {
         // The OS may purge temporary storage or still hold the file.
       }
       if (mounted) setState(() => busy = false);
-    }
-  }
-
-  // Never create a Channel or enter the shared queue, history or sync paths.
-  Future<void> _showClip(File file) async {
-    VideoPlayerHdrController? android;
-    mk.Player? desktop;
-    StreamSubscription<bool>? completed;
-    StreamSubscription<String>? errors;
-    MaterialPageRoute<void>? route;
-    var failed = false;
-    var ended = false;
-    void finish({bool error = false}) {
-      if (ended) return;
-      ended = true;
-      failed = error;
-      final page = route;
-      if (page != null && page.isCurrent) page.navigator?.pop();
-    }
-
-    try {
-      final Widget video;
-      if (usesMediaKitTarget) {
-        final player = desktop = newDesktopPlayer();
-        final controller = desktopVideoController(player, tag: 'preview');
-        completed = player.stream.completed.listen((done) {
-          if (done) finish();
-        });
-        errors = player.stream.error.listen((_) => finish(error: true));
-        await player.open(mk.Media(file.uri.toString()));
-        video = mv.Video(controller: controller, controls: mv.NoVideoControls);
-      } else {
-        final player = android = widget.controllerForTest?.call(file) ??
-            VideoPlayerHdrController.file(file,
-                videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true));
-        await player.initialize();
-        if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
-        player.addListener(() {
-          if (player.value.hasError || player.value.isCompleted) {
-            finish(error: player.value.hasError);
-          }
-        });
-        await player.play();
-        video = AspectRatio(
-            aspectRatio: player.value.aspectRatio,
-            child: VideoPlayerHdr(player));
-      }
-      if (!ended && mounted && ModalRoute.of(context)?.isCurrent == true) {
-        final page = route = MaterialPageRoute<void>(
-            builder: (context) => Scaffold(
-                backgroundColor: Colors.black,
-                appBar: AppBar(
-                    leading: const BackButton(),
-                    title: const Text('معاينة رمضان')),
-                body: Center(child: video)));
-        await Navigator.of(context).push(page);
-        ended = true;
-        await page.completed;
-      }
-      if (failed) throw StateError('Preview failed');
-    } finally {
-      ended = true;
-      await completed?.cancel();
-      await errors?.cancel();
-      await android?.dispose();
-      if (desktop != null) await disposeDesktopPlayer(desktop);
     }
   }
 
@@ -145,9 +95,101 @@ class _RamadanPreviewState extends State<RamadanPreview> {
               onPressed: busy ? null : play,
               icon: const Icon(Icons.play_arrow),
               label: Text(busy ? 'جارٍ التحضير…' : 'الحلقة ١ · المفتاح')),
+          if (cmsPreviewEnabled)
+            TextButton.icon(
+                icon: const Icon(Icons.developer_mode),
+                label: const Text('فهرس المطوّر المحلي'),
+                onPressed: busy
+                    ? null
+                    : () => Navigator.push<void>(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) => Directionality(
+                                textDirection: TextDirection.rtl,
+                                child: Scaffold(
+                                    backgroundColor: const Color(0xff080b14),
+                                    appBar: AppBar(
+                                        title:
+                                            const Text('معاينة رمضان · محلي')),
+                                    body: SafeArea(
+                                        child: ReaderScreen(
+                                            port: widget.port,
+                                            open: (ctx, file) => _showClip(
+                                                ctx,
+                                                file,
+                                                widget
+                                                    .controllerForTest)))))))),
           TextButton(
               onPressed: () => Navigator.maybePop(context),
               child: const Text('العودة إلى التطبيق')),
         ])),
       ));
+}
+
+// Never create a Channel or enter the shared queue, history or sync paths.
+Future<void> _showClip(BuildContext context, File file,
+    VideoPlayerHdrController Function(File)? controllerForTest) async {
+  VideoPlayerHdrController? android;
+  mk.Player? desktop;
+  StreamSubscription<bool>? completed;
+  StreamSubscription<String>? errors;
+  MaterialPageRoute<void>? route;
+  var failed = false;
+  var ended = false;
+  void finish({bool error = false}) {
+    if (ended) return;
+    ended = true;
+    failed = error;
+    final page = route;
+    if (page != null && page.isCurrent) page.navigator?.pop();
+  }
+
+  try {
+    final Widget video;
+    if (usesMediaKitTarget) {
+      final player = desktop = newDesktopPlayer();
+      final controller = desktopVideoController(player, tag: 'preview');
+      completed = player.stream.completed.listen((done) {
+        if (done) finish();
+      });
+      errors = player.stream.error.listen((_) => finish(error: true));
+      await player.open(mk.Media(file.uri.toString()));
+      video = mv.Video(controller: controller, controls: mv.NoVideoControls);
+    } else {
+      final player = android = controllerForTest?.call(file) ??
+          VideoPlayerHdrController.file(file,
+              videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true));
+      await player.initialize();
+      if (!context.mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      player.addListener(() {
+        if (player.value.hasError || player.value.isCompleted) {
+          finish(error: player.value.hasError);
+        }
+      });
+      await player.play();
+      video = AspectRatio(
+          aspectRatio: player.value.aspectRatio, child: VideoPlayerHdr(player));
+    }
+    if (!ended &&
+        context.mounted &&
+        ModalRoute.of(context)?.isCurrent == true) {
+      final page = route = MaterialPageRoute<void>(
+          builder: (context) => Scaffold(
+              backgroundColor: Colors.black,
+              appBar: AppBar(
+                  leading: const BackButton(),
+                  title: const Text('معاينة رمضان')),
+              body: Center(child: video)));
+      await Navigator.of(context).push(page);
+      ended = true;
+      await page.completed;
+    }
+    if (failed) throw StateError('Preview failed');
+  } finally {
+    ended = true;
+    await completed?.cancel();
+    await errors?.cancel();
+    await android?.dispose();
+    if (desktop != null) await disposeDesktopPlayer(desktop);
+  }
 }

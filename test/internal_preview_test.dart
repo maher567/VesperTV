@@ -10,6 +10,13 @@ import 'package:nox_iptv/screens/public_video.dart';
 import 'package:nox_iptv/screens/ramadan_preview.dart';
 
 void main() {
+  if (!const bool.fromEnvironment('VESPER_ALPHA')) {
+    test('ordinary builds cannot open preview or developer login', () {
+      expect(previewEnabled, isFalse);
+      expect(cmsPreviewEnabled, isFalse);
+      expect(() => previewRoute(), throwsStateError);
+    });
+  }
   testWidgets('publisher pages never receive a native callback',
       (tester) async {
     await tester.pumpWidget(const MaterialApp(home: Scaffold()));

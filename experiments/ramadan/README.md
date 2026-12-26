@@ -1,0 +1,67 @@
+# Local Ramadan reader in the Android preview
+
+Both startup and the Home preview row call `previewRoute()`. Only an Android
+debug build with `VESPER_ALPHA=true` exposes P1. Generate its required offline
+asset with `bash tool/preview_clip.sh` at the repo root. The offline button
+does not use Django. The separate فهرس المطوّر المحلي button additionally
+requires `--dart-define=VESPER_LOCAL_CMS=true`. Keep the Android Gradle
+`vesperAlpha=true` flag paired with the Dart alpha flag for any device build.
+No network login starts on boot. Only tap دخول after starting your own server.
+
+## Focused test on Linux
+
+Use Python 3.12 in a private virtual environment with the packages pinned in
+requirements.txt, FFmpeg with libx264, and the project's Flutter dependencies.
+Run from the repo root with that Python first on PATH.
+
+```sh
+bash tool/preview_clip.sh
+flutter test --no-pub test/internal_preview_test.dart --name 'ordinary builds|preview isolates'
+flutter test --no-pub --dart-define=VESPER_ALPHA=true --dart-define=VESPER_LOCAL_CMS=true experiments/ramadan/app_route_test.dart
+```
+
+The widget harness uses the app route in a minimal MaterialApp, a random
+loopback port, an ephemeral SQLite database and random credentials via stdin.
+It exercises Django admin publishing and withdrawal, permission loss, CSRF,
+the ArchiveApiService catalog and a generated silent four-second MP4.
+It substitutes a controller at the Android decoder boundary. It does not
+boot the full application or establish device playback.
+
+## Optional manual server
+
+On a private disposable system in the same loopback namespace as the client,
+run from experiments/ramadan with a fresh disposable database.
+
+```sh
+umask 077
+python3 manage.py migrate
+python3 accounts.py
+R27_VIDEO=1 python3 manage.py serve
+```
+
+Enter distinct throwaway passwords at the prompts. Django stores salted hashes.
+Use editor at http://127.0.0.1:8765/admin/ to add one fictional series and an
+episode with a past UTC release. In the preview, select فهرس المطوّر المحلي
+and enter the reader password. Use تحديث after changing release or clearing
+it. Use خروج to invalidate the server session. Back discards local cookies.
+The host's loopback is **not** Android's loopback. No bridge, LAN fallback,
+proxy, port forwarding or Android security exception is configured here.
+The endpoint is HTTP on 127.0.0.1 only. Trust the local process and use no
+real credentials. Restart invalidates signed sessions.
+
+The app keeps session cookies in memory and passes only a local file to
+the isolated P1 player. The 1 MiB limit and full buffering are for this
+synthetic fixture only. Withdrawal blocks new requests, cannot recall bytes
+already delivered, and is reflected on refresh. Normal exit removes temporary
+files, process termination may leave cache files. Production requires a
+separate transport, identity, revocation and streaming design.
+
+Adapted from VesperTV 19f133b31eafbb95876981c0fb91c6a993b4ae19 under
+GPL-3.0-only. Django, asgiref and sqlparse are separately installed BSD
+dependencies. No wheels, FFmpeg, media or database are distributed here.
+
+For an optional local widget capture set PREVIEW_DIR to an existing private
+directory outside Git before the app_route_test command. The test uses
+installed Noto Sans Arabic, DejaVu Sans and Flutter Material Icons and saves
+p1-cms.png after publishing. The harness applies a dark theme and local fonts.
+Do not include this file in a commit.

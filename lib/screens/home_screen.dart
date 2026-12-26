@@ -1,4 +1,3 @@
-import '../utils/alpha_build.dart';
 import 'ramadan_preview.dart';
 import '../widgets/maher_showcase.dart';
 import 'music/music_screen.dart' show openMusic;
@@ -946,14 +945,13 @@ class _HomeScreenState extends State<HomeScreen> {
         _rows.isEmpty ? null : _rows[_row.clamp(0, _rows.length - 1)].id;
     setState(() {
       _rows = [
-        if (kAlphaBuild && kAndroidDebugBuild)
+        if (previewEnabled)
           _HomeRow(HomeRowKind.newShows, _CardShape.wide, [
             _HomeItem(
               key: 'ramadan-preview',
               title: 'سرّ الميناء',
               subtitle: 'معاينة رمضان ٢٠٢٧ · P1',
-              open: (ctx) => Navigator.of(ctx).push(MaterialPageRoute<void>(
-                  builder: (_) => const RamadanPreview())),
+              open: (ctx) => Navigator.of(ctx).push(previewRoute()),
             ),
           ], id: 'ramadan-preview', title: 'معاينة رمضان ٢٠٢٧ · P1'),
         for (final k in _rowsConfig.visible)

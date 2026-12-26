@@ -3181,8 +3181,7 @@ class _NoxIptvAppState extends State<NoxIptvApp>
                 'music': (_) => const MusicScreen(),
             },
             ),
-            if (kAlphaBuild && kAndroidDebugBuild)
-              MaterialPageRoute<void>(builder: (_) => const RamadanPreview()),
+            if (previewEnabled) previewRoute(),
           ],
           // Flutter's own widget strings (text-selection menu, tooltips)
           // follow the app language, not the device's (see L10n).
