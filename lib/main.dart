@@ -184,6 +184,7 @@ import 'screens/vesper_ai/vesper_panel.dart';
 import 'utils/desktop_platform.dart';
 import 'services/connection_check.dart';
 import 'utils/alpha_build.dart';
+import 'screens/ramadan_preview.dart';
 import 'services/playlist_dns.dart';
 import 'services/playlist_wireguard.dart';
 import 'widgets/wireguard_down_dialog.dart';
@@ -3163,7 +3164,8 @@ class _NoxIptvAppState extends State<NoxIptvApp>
                       onInvoke: (_) => _navigatorKey.currentState?.maybePop()),
                 }
               : null,
-          onGenerateInitialRoutes: (_) => _startupRoutes.generate(
+          onGenerateInitialRoutes: (_) => [
+            ..._startupRoutes.generate(
             preferences: prefs,
             storage: _storage,
             portraitPhone: _isPhoneLayout(context, prefs),
@@ -3178,7 +3180,10 @@ class _NoxIptvAppState extends State<NoxIptvApp>
                   MusicPlayer.serverOnly)
                 'music': (_) => const MusicScreen(),
             },
-          ),
+            ),
+            if (kAlphaBuild && kAndroidDebugBuild)
+              MaterialPageRoute<void>(builder: (_) => const RamadanPreview()),
+          ],
           // Flutter's own widget strings (text-selection menu, tooltips)
           // follow the app language, not the device's (see L10n).
           locale: L10n.locale,

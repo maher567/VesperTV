@@ -20,24 +20,10 @@ import '../models/roya_catalog.dart';
 import '../models/shahid_catalog.dart';
 import '../services/storage_service.dart';
 import 'public_video.dart';
-import 'publisher_player.dart';
+
 
 Future<void> playLibraryEpisode(BuildContext context, int id, int index) async {
-  final series = LibrarySeries.all[id]!;
-  final storage = context.read<StorageService>();
-  final recent = rememberEpisode(
-    storage.libraryShelf(saved: false),
-    id,
-    series.episodes[index],
-  );
-  // The provider may require sign-in. Record an opening, never playback progress.
-  storage.writeLibraryShelf(recent, saved: false).catchError((_) => false);
-  if (series.shahid case final title?) return playShahid(context, title, index);
-  return openPublicVideo(
-    context,
-    '${series.name} · ${series.roya!.episodes[series.episodes[index]]}',
-    royaVideo(series.episodes[index]),
-  );
+  await unavailableVideo(context);
 }
 
 class SaveSeriesButton extends StatelessWidget {
@@ -324,12 +310,12 @@ class _EpisodesState extends State<_Episodes> {
                         ),
                       ),
                     ),
-                    const Center(
+                    Center(
                       child: Icon(
-                        Icons.play_circle_fill_rounded,
+                        archive == null ? Icons.info_outline : Icons.play_circle_fill_rounded,
                         color: Colors.white,
                         size: 44,
-                        shadows: [Shadow(blurRadius: 10)],
+                        shadows: const [Shadow(blurRadius: 10)],
                       ),
                     ),
                     Positioned(
@@ -390,6 +376,7 @@ class _EpisodesState extends State<_Episodes> {
             child: Material(
               type: MaterialType.transparency,
               child: InkWell(
+                key: ValueKey('library-episode-${item.key}'),
                 onTap: () => widget.play(context, item),
                 autofocus: widget.seriesId == null && index == 0,
                 focusColor: Colors.white24,
@@ -488,8 +475,8 @@ class _EpisodesState extends State<_Episodes> {
                   children: [
                     FilledButton.icon(
                       onPressed: () => widget.play(context, entries.first),
-                      icon: const Icon(Icons.play_arrow_rounded),
-                      label: const Text('تشغيل أول حلقة'),
+                      icon: const Icon(Icons.info_outline),
+                      label: const Text(publisherUnavailable),
                     ),
                     SaveSeriesButton(id),
                   ],

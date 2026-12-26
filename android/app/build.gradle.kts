@@ -128,6 +128,7 @@ android {
             // crash on a real device without disturbing the stable app or
             // its data.
             applicationIdSuffix = ".debug"
+            manifestPlaceholders["debugLabel"] = if (vesperAlpha) "VesperTV معاينة P1" else "Maher Stream Pro Debug"
             manifestPlaceholders["linkScheme"] = if (vesperAlpha) "maherstream-alpha-debug" else "maherstream-debug"
             val debugId = if (vesperAlpha) "io.github.maher567.streampro.alpha.debug" else "io.github.maher567.streampro.debug"
             resValue("string", "vesper_search_authority", "$debugId.search")

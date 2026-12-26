@@ -90,3 +90,4 @@ third_party/media_kit_video_tvos/tvos/Frameworks/
 
 # Usenet engine executables (fetchUsenetEngine downloads and checks them)
 /android/usenet/prebuilt/
+/assets/preview/*.mp4

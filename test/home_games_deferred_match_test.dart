@@ -1,3 +1,8 @@
+import 'package:nox_iptv/models/shahid_catalog.dart';
+import 'package:nox_iptv/models/series_shelf.dart';
+import 'package:nox_iptv/models/roya_catalog.dart';
+import 'package:nox_iptv/screens/public_video.dart';
+import 'package:nox_iptv/screens/roya_library.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -62,7 +67,8 @@ void main() {
   /// Home with only Today's games: two live games on [GuidePlaylist]'s
   /// channel, which the stand-in knows only when asked to match.
   Future<({_Playback playback, List<bool> asks, Future<void> Function() close})>
-      home(WidgetTester tester, {bool phone = false}) async {
+      home(WidgetTester tester,
+          {bool phone = false, bool library = false}) async {
     if (phone) {
       final previous = LaunchUpdate.debugCheck;
       LaunchUpdate.debugCheck = () async => null;
@@ -75,9 +81,15 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final storage = ZapStorage();
     await storage.init();
+    if (library) {
+      await storage.writeLibraryShelf(['-710', '-711'], saved: true);
+      await storage.writeLibraryShelf(['-710:12'], saved: false);
+    }
     await storage.setHomeRows([
       for (final kind in HomeRowKind.values)
-        kind == HomeRowKind.games ? kind.id : '-${kind.id}',
+        kind == (library ? HomeRowKind.newShows : HomeRowKind.games)
+            ? kind.id
+            : '-${kind.id}',
     ]);
     final playlist = GuidePlaylist(storage);
     final playback = _Playback(storage, playlist);
@@ -137,6 +149,51 @@ void main() {
 
     return (playback: playback, asks: asks, close: close);
   }
+
+  testWidgets(
+      'Home library and Recents refuse publisher pages without progress',
+      (tester) async {
+    LibrarySeries.all[-710] = LibrarySeries.roya(const RoyaTitle(
+        -710, 'سلسلة اختبار', '', {11: 'تجربة أولى', 12: 'تجربة ثانية'}));
+    LibrarySeries.all[-711] = LibrarySeries.shahid(
+        const ShahidSeries('تجربة', 1, [(-711, 20, 'fixture.jpg')]));
+    addTearDown(() => LibrarySeries.all.remove(-711));
+    addTearDown(() => LibrarySeries.all.remove(-710));
+    final h = await home(tester, library: true);
+    final storage =
+        tester.element(find.byType(HomeScreen)).read<StorageService>();
+    Future<void> choose(String id) async {
+      final card = find.byKey(ValueKey(id));
+      await tester.ensureVisible(card);
+      await tester.pumpAndSettle();
+      await tester.tap(card);
+      await tester.pumpAndSettle();
+    }
+
+    for (final (series, episode) in [(-710, 11), (-711, 0)]) {
+      await choose('saved:$series');
+      expect(find.byType(SaveSeriesButton), findsOneWidget);
+      await choose('library-episode-$episode');
+      expect(
+          find.descendant(
+              of: find.byType(SnackBar),
+              matching: find.text(publisherUnavailable)),
+          findsOneWidget);
+      expect(storage.libraryShelf(saved: false), ['-710:12']);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+    }
+    await choose('recent-series:-710');
+    expect(
+        find.descendant(
+            of: find.byType(SnackBar),
+            matching: find.text(publisherUnavailable)),
+        findsOneWidget);
+    expect(storage.libraryShelf(saved: false), ['-710:12']);
+    expect(h.playback.plays, isEmpty);
+    await h.close();
+  });
 
   testWidgets('phone rotation keeps both Home games selectable',
       (tester) async {

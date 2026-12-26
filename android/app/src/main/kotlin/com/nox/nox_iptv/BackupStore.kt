@@ -45,6 +45,10 @@ class BackupStore(private val activity: Activity) {
     private var pendingPick: MethodChannel.Result? = null
 
     fun handle(call: MethodCall, result: MethodChannel.Result) {
+        if (activity.packageName.endsWith(".alpha.debug")) {
+            result.error("BACKUP_DISABLED", "Preview backups disabled", null)
+            return
+        }
         try {
             when (call.method) {
                 "hasPermission" -> result.success(missingPermissions(call.argument<Boolean>("write") ?: false).isEmpty())

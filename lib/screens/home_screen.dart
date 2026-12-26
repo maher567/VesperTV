@@ -1,3 +1,5 @@
+import '../utils/alpha_build.dart';
+import 'ramadan_preview.dart';
 import '../widgets/maher_showcase.dart';
 import 'music/music_screen.dart' show openMusic;
 import '../widgets/frost_glass.dart';
@@ -944,6 +946,16 @@ class _HomeScreenState extends State<HomeScreen> {
         _rows.isEmpty ? null : _rows[_row.clamp(0, _rows.length - 1)].id;
     setState(() {
       _rows = [
+        if (kAlphaBuild && kAndroidDebugBuild)
+          _HomeRow(HomeRowKind.newShows, _CardShape.wide, [
+            _HomeItem(
+              key: 'ramadan-preview',
+              title: 'سرّ الميناء',
+              subtitle: 'معاينة رمضان ٢٠٢٧ · P1',
+              open: (ctx) => Navigator.of(ctx).push(MaterialPageRoute<void>(
+                  builder: (_) => const RamadanPreview())),
+            ),
+          ], id: 'ramadan-preview', title: 'معاينة رمضان ٢٠٢٧ · P1'),
         for (final k in _rowsConfig.visible)
           if (k == HomeRowKind.newShows) ...[
             if (byKind[k] case final r? when r.items.isNotEmpty) r,
@@ -1491,7 +1503,7 @@ class _HomeScreenState extends State<HomeScreen> {
           title: '${t.name} · الحلقة ${i + 1}',
           imageUrl: t.shahid?.image(i) ?? t.cover,
           backdropUrl: t.cover,
-          subtitle: 'تشغيل الحلقة من البداية',
+          subtitle: 'لا يتوفر فيديو مباشر مصرّح به داخل التطبيق',
           open: (ctx) => playLibraryEpisode(ctx, t.id, i),
           removeFromHistory: () async {
             final list = _seriesStorage.libraryShelf(saved: false).toList()
@@ -1524,7 +1536,7 @@ class _HomeScreenState extends State<HomeScreen> {
           _HomeItem(
             key: 'shahid:${t.episodes.first.$1}',
             title: t.name,
-            subtitle: 'شاهد · قد يتطلب اشتراكًا',
+            subtitle: 'شاهد · غير متاح للتشغيل الداخلي',
             imageUrl: t.image(0),
             backdropUrl: t.image(0),
             description: '${t.episodes.length} حلقة · حسب توفر شاهد في بلدك',
@@ -1534,11 +1546,11 @@ class _HomeScreenState extends State<HomeScreen> {
           _HomeItem(
             key: 'roya:${t.id}',
             title: t.name,
-            subtitle: 'رؤيا · Roya TV',
+            subtitle: 'رؤيا · غير متاح للتشغيل الداخلي',
             imageUrl: t.cover,
             backdropUrl: t.cover,
             description: series
-                ? '${t.episodes.length} ${L10n.code == 'ar' ? 'حلقة متاحة' : 'episodes'}'
+                ? '${t.episodes.length} ${L10n.code == 'ar' ? 'حلقة' : 'episodes'}'
                 : null,
             open: (ctx) => openRoyaTitle(ctx, t),
           ),
@@ -3084,6 +3096,7 @@ class _HomeScreenState extends State<HomeScreen> {
               return Padding(
                 padding: EdgeInsets.symmetric(horizontal: _gap / 2),
                 child: _HomeCard(
+                  key: ValueKey(item.key),
                   item: item,
                   width: w,
                   height: h,
@@ -3932,6 +3945,7 @@ Widget debugHomeGameCard(SportsGame game,
 /// focused, the title (and progress / LIVE) underneath.
 class _HomeCard extends StatefulWidget {
   const _HomeCard({
+    super.key,
     required this.item,
     required this.width,
     required this.height,

@@ -67,7 +67,12 @@ class _FakePlayer extends VideoPlayerHdrController {
   @override
   Future<void> pause() async => value = value.copyWith(isPlaying: false);
   @override
-  Future<void> seekTo(Duration position) async {}
+  Future<void> seekTo(Duration position) async {
+    value = value.copyWith(position: position);
+  }
+
+  @override
+  Future<Duration?> get position async => value.position;
   @override
   int get textureId => 9;
   @override
@@ -99,6 +104,46 @@ void main() {
     messenger.setMockMethodCallHandler(
         const MethodChannel('plugins.flutter.io/path_provider'),
         (_) async => Directory.systemTemp.path);
+  });
+
+  test('direct VOD resumes, saves on exit and marks completion', () async {
+    final vod = Channel(
+        id: 'free::arc_vod_free_demo_0',
+        rawId: 'arc_vod_free_demo_0',
+        playlistId: 'free',
+        name: 'demo',
+        group: 'demo',
+        url: 'https://media.invalid/demo.mp4',
+        onDemand: true);
+    final service = PlaybackService(storage, playlist)
+      ..createController = (url, {closedCaptionFile, httpHeaders = const {}}) =>
+          _FakePlayer(url, 'vod', [], const Size(640, 360));
+    addTearDown(service.dispose);
+    Future<void> waitForSeek() async {
+      final player = service.controller!;
+      for (var i = 0; i < 100 && player.value.position == Duration.zero; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    }
+    await storage.setLastPosition(vod.id, 12000);
+    await service.play(vod, recordHistory: false);
+    await waitForSeek();
+    expect(service.error, isNull);
+    expect(service.controller!.value.position, const Duration(seconds: 12));
+    for (final seconds in [45, 99]) {
+      final c = service.controller!;
+      c.value = c.value.copyWith(
+          duration: const Duration(seconds: 100),
+          position: Duration(seconds: seconds));
+      await service.stop();
+      expect(storage.getLastPosition(vod.id), seconds * 1000);
+      expect(storage.isFullyWatched(vod.id), seconds == 99);
+      if (seconds == 45) {
+        await service.play(vod, recordHistory: false);
+        await waitForSeek();
+        expect(service.controller!.value.position, const Duration(seconds: 45));
+      }
+    }
   });
 
   test('URL failure releases the live reload lock', () async {

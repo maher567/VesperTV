@@ -34,7 +34,7 @@ Future<void> openFreeTitle(BuildContext context, FreeTitle title) async {
       url: video.url,
       logoUrl: video.cover,
       onDemand: true,
-      transientPlayback: true,
+      // Stable identity allows normal resume and completion tracking.
     );
     await openPublicVideo(
       ctx,

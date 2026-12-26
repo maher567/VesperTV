@@ -145,6 +145,7 @@ flutter:
   # backdrop, so it reads cleanly pulsing on its own rather than needing
   # the adaptive-icon foreground/background layers composited by hand.
   assets:
+    - assets/preview/
     - assets/icon/icon_flat.png
     # The phone-side form for Add Playlist > "From my phone" — served by the
     # TV over Wi-Fi; the same file is deployed to the pairing relay.
