@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 from django.contrib import admin
-from django.contrib.auth.views import LoginView
+from django.contrib.auth.views import LoginView, LogoutView
 from django.http import HttpResponse, JsonResponse
 from django.urls import path
 from django.views.decorators.cache import never_cache
@@ -41,6 +41,7 @@ def hub(request, kind, pk=None, skip=0):
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("login/", LoginView.as_view(template_name="reader.html")),
+    path("logout/", LogoutView.as_view(next_page="/login/")),
     path("manifest.json", hub, {"kind": "manifest"}),
     path("catalog/series/ramadan.json", hub, {"kind": "catalog"}),
     path("catalog/series/ramadan/skip=<int:skip>.json", hub, {"kind": "catalog"}),

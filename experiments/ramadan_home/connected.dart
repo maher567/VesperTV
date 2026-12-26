@@ -37,21 +37,23 @@ class _Viewer extends http.BaseClient {
 }
 
 class ConnectedShelf extends StatefulWidget {
-  const ConnectedShelf({super.key, required this.port});
+  const ConnectedShelf({super.key, required this.port, this.client});
+  final http.Client? client;
   final int port;
   @override
   State<ConnectedShelf> createState() => _ConnectedShelfState();
 }
 
 class _ConnectedShelfState extends State<ConnectedShelf> {
-  late final api = ArchiveApiService(client: _Viewer(widget.port));
+  late final api =
+      ArchiveApiService(client: widget.client ?? _Viewer(widget.port));
   late Future<ArchiveMeta?> load = fetch();
   Future<ArchiveMeta?> fetch() async {
     final source = await api
         .fetchManifest('http://127.0.0.1:${widget.port}/manifest.json');
     final rows = await api.fetchCatalog(source.baseUrl, source.catalogs.single);
     if (rows.isEmpty) return null;
-    final show = rows.single;
+    final show = rows.first;
     final full = await api.fetchMeta(source.baseUrl, show.type, show.id);
     if (full == null || full.id != show.id || full.type != ArchiveType.series) {
       throw const FormatException('Unexpected series');

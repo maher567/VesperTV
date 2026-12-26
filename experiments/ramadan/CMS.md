@@ -96,3 +96,42 @@ Flutter parser test replays those bodies with MockClient. It does not log the
 app in, refresh its cache or play audio. Before production, plan managed keys,
 TLS, isolated sessions, permissions per library, durable audit export,
 migration and backup drills, dependencies review and load tests.
+
+## Live reader screen (separate Flutter experiment)
+
+Start the CMS as described above. Keep the account names editor and reader.
+Use only disposable local passwords. With Flutter desktop on the same machine,
+the experimental target is `flutter run -d linux -t experiments/ramadan_home/reader.dart`
+from the repository root. This desktop launch requires Linux build dependencies
+and has not been device-tested. No change to the main app or P1.
+
+For the verified path, activate the Django virtual environment so python3 can
+import Django, then run from the repository root with Flutter available:
+
+```sh
+flutter pub get --offline
+flutter test --no-pub -r expanded experiments/ramadan_home/reader_test.dart
+```
+
+This test starts a temporary SQLite database and a real Django subprocess on
+an ephemeral loopback port. No manual server or saved response file is used.
+The test creates fresh random credentials and supplies the reader password
+over a pipe. Admin form submissions publish and withdraw the synthetic episode.
+The permission change uses the test process ORM. Restart binds the same port.
+Set PREVIEW_DIR to an existing private directory for a PNG if the Linux fonts
+listed in capture_fonts.dart and FLUTTER_ROOT are available.
+
+Use دخول, then تحديث after each editorial change. The shelf displays the
+first available series. Refresh hides the previous result while it requests
+manifest, catalog and meta through ArchiveApiService. Denial or redirect ends
+the local session. No background polling or live push. Open an episode for a
+metadata dialog and use رجوع to return. خروج sends a CSRF-protected POST,
+then clears the in-memory session even if the server is unreachable. A failed
+logout cannot guarantee server-side deletion. No cookie is persisted, forwarded
+to a media player or sent to another origin. Trust only an isolated machine
+with the intended local server bound to the port. HTTP loopback is not a
+production authentication scheme.
+
+Next step: design authenticated media delivery and expiry at the player
+boundary, with explicit renewal and revocation checks. The fixture WAV is
+synthetic silence. No video playback, production login or PostgreSQL is tested.

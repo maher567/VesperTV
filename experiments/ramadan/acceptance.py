@@ -60,9 +60,9 @@ class Browser:
 
 
 @contextmanager
-def server(db):
+def server(db, port=0):
     process = subprocess.Popen([sys.executable, "manage.py", "serve"], stdout=subprocess.PIPE,
-                               env=dict(os.environ, R27_DB=str(db), R27_PORT="0"))
+                               env=dict(os.environ, R27_DB=str(db), R27_PORT=str(port)))
     try:
         yield f"http://127.0.0.1:{int(process.stdout.readline())}"
     finally:
