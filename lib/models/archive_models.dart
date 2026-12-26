@@ -1046,6 +1046,20 @@ class ArchiveStream {
   final List<String> servers;
   final int? fileIdx;
   final String? fileMustInclude;
+  /// Media Hub playback only. Metadata can still describe trailers.
+  /// A network URL is a transport candidate, never proof of entitlement.
+  bool get internalCandidate =>
+      ytId == null && (isUsenet || internalUrl(url));
+
+  static bool internalUrl(String value) {
+    final uri = Uri.tryParse(value);
+    if (!_isWebLink(uri)) return false;
+    final host = uri!.host.toLowerCase().replaceFirst(RegExp(r'\.+$'), '');
+    return host.isNotEmpty &&
+        !const ['youtube.com', 'youtube-nocookie.com', 'youtu.be']
+            .any((domain) => host == domain || host.endsWith('.$domain'));
+  }
+
   bool get isUsenet => !kAppStoreBinary && nzbUrl != null;
 
   /// What tells this stream apart from the others: its link, or for usenet

@@ -152,6 +152,67 @@ void main() {
     await tester.pump();
   }
 
+  void expectRemoteOn(WidgetTester tester, String label) {
+    final text = find.text(label).hitTestable();
+    expect(text, findsOneWidget);
+    expect(Focus.of(tester.element(text)).hasPrimaryFocus, isTrue,
+        reason: 'Expected $label, got ${FocusManager.instance.primaryFocus}');
+  }
+
+  for (final viaMenu in [false, true]) {
+    testWidgets('stopped live TV: ${viaMenu ? 'Home menu' : 'cold start'}',
+        (tester) async {
+      prefs.guideViewMode = 'live';
+      await open(tester);
+      if (viaMenu) {
+        await tester.longPress(find.text('Home').hitTestable());
+        await tester.pumpAndSettle();
+        expect(find.text('TV').hitTestable(), findsOneWidget);
+        await press(tester, LogicalKeyboardKey.select);
+        expect(find.byType(GlassMenuDialog), findsNothing);
+      }
+      final channel = viaMenu ? playlist.live : playlist.favorite;
+      expect(find.text(channel.name).hitTestable(), findsOneWidget);
+      expectRemoteOn(tester, 'Home');
+      expect(find.byType(HomeScreen), findsNothing);
+      expect(playback.currentChannel, isNull);
+      await press(tester, LogicalKeyboardKey.arrowRight);
+      expectRemoteOn(tester, 'Favourites');
+      await press(tester, LogicalKeyboardKey.arrowRight);
+      expectRemoteOn(tester, channel.name);
+      await close(tester);
+    });
+  }
+
+  for (final pill in [false, true]) {
+    testWidgets('stopped live TV: recover with Home hidden (pill=$pill)',
+        (tester) async {
+      prefs.guideViewMode = 'live';
+      prefs.setHideHome(true);
+      if (pill) prefs.setMainTabs('pill');
+      await open(tester);
+      expect(find.text('Home'), findsNothing);
+      final target = pill ? 'More' : 'Search';
+      expectRemoteOn(tester, target);
+      FocusManager.instance.primaryFocus!.unfocus();
+      await tester.pumpAndSettle();
+      expectRemoteOn(tester, target);
+      expectFavorites(tester);
+      expect(playback.currentChannel, isNull);
+      await press(tester,
+          pill ? LogicalKeyboardKey.arrowLeft : LogicalKeyboardKey.arrowRight);
+      if (pill) {
+        final node = FocusManager.instance.primaryFocus!;
+        expect(node, isNot(isA<FocusScopeNode>()));
+        expect(node.context?.mounted, isTrue);
+        expect(Focus.of(tester.element(find.text('More'))).hasFocus, isFalse);
+      } else {
+        expectRemoteOn(tester, 'Favourites');
+      }
+      await close(tester);
+    });
+  }
+
   for (final view in ['live', 'timeline']) {
     for (final state in ['stopped', 'playing', 'pending', 'empty']) {
       testWidgets('fresh TV launch selects Favourites: $view, $state',

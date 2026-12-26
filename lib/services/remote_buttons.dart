@@ -208,7 +208,7 @@ enum PlayerArrow {
   /// Whether Settings offers [id] on this device: the External player
   /// tile is Android's only.
   static bool offered(String id) =>
-      id != 'opt:external_player' || ExternalPlayer.onAndroid();
+      id != 'opt:external_player' || ExternalPlayer.available;
 
   /// The options-row tile [action] presses (`opt:<id>`), or null.
   static String? optionTileOf(String action) =>

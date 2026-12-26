@@ -5,14 +5,11 @@ import '../models/league_highlights.dart';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n/l10n.dart';
 import '../models/football_clip.dart';
 import '../models/sports.dart';
 import '../services/sports_db_source.dart';
-import 'youtube_playback.dart';
-import 'roya_library.dart';
 import 'arabic_highlights_screen.dart';
 
 String get footballLabel =>
@@ -193,15 +190,7 @@ class _FootballClipsState extends State<FootballClips> {
                   ),
                 ],
               ),
-            TextButton.icon(
-              icon: const Icon(Icons.video_library),
-              label: Text(
-                ar
-                    ? 'ملخصات كأس الأردن للناشئين 2026 · رؤيا'
-                    : 'Jordan youth cup 2026 · Roya',
-              ),
-              onPressed: () => openRoyaHighlights(context),
-            ),
+            Text('رؤيا · ' + tr('No authorized video available in the app')),
             const Text('TheSportsDB · YouTube'),
             Expanded(
               child: FutureBuilder<List<FootballClip>>(
@@ -263,7 +252,6 @@ class _FootballClipsState extends State<FootballClips> {
                       for (final clip in ordered)
                         Card(
                           child: ListTile(
-                            autofocus: clip == ordered.first,
                             leading: Image.network(
                               'https://i.ytimg.com/vi/${clip.video}/default.jpg',
                               width: 80,
@@ -272,37 +260,7 @@ class _FootballClipsState extends State<FootballClips> {
                                   const Icon(Icons.sports_soccer),
                             ),
                             title: Text(clip.title),
-                            subtitle: Text(clip.league),
-                            trailing: IconButton(
-                              icon: const Icon(Icons.open_in_new),
-                              tooltip: ar ? 'فتح في يوتيوب' : 'Open on YouTube',
-                              onPressed: () async {
-                                try {
-                                  if (await launchUrl(
-                                    Uri.https('www.youtube.com', '/watch', {
-                                      'v': clip.video,
-                                    }),
-                                    mode: LaunchMode.externalApplication,
-                                  ))
-                                    return;
-                                } catch (_) {}
-                                if (context.mounted)
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                        ar
-                                            ? 'تعذر فتح يوتيوب'
-                                            : 'Could not open YouTube',
-                                      ),
-                                    ),
-                                  );
-                              },
-                            ),
-                            onTap: () => playYouTubeVideo(
-                              context,
-                              clip.video,
-                              clip.title,
-                            ),
+                            subtitle: Text("${clip.league}\n${tr('No authorized video available in the app')}"),
                           ),
                         ),
                     ],

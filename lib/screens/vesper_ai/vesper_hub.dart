@@ -74,6 +74,9 @@ class AppVesperHub implements VesperHub {
   @override
   Future<String> play(HubTitle title,
       {ArchiveVideo? episode, ArchiveStreamOption? option}) async {
+    if (option != null && !option.stream.internalCandidate) {
+      throw VesperToolError('No playable stream for this title.');
+    }
     final source = _source(title);
     var meta = title.meta;
     // An episode plays with the show's aired episodes as its queue, like

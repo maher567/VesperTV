@@ -798,8 +798,10 @@ class ArchiveService extends ChangeNotifier {
   /// redirects followed once like Media Hub titles.
   static Future<Channel> withLiveStream(
       Channel channel, ArchiveStreamOption option) async {
+    if (!option.stream.internalCandidate) throw const LinkOpenFailed();
     final link = await resolveLink(option.stream.url,
         headers: option.stream.requestHeaders);
+    if (!ArchiveStream.internalUrl(link.url)) throw const LinkOpenFailed();
     return channel.copyWith(
         url: link.url,
         httpHeaders:

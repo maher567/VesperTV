@@ -2674,12 +2674,25 @@ class PlaybackService extends ChangeNotifier {
         _reloadingCurrentChannel) {
       return;
     }
+    final originalController = controller;
     _reloadingCurrentChannel = true;
     reconnectStatus = tr('Reconnecting...');
     error = null;
     notifyListeners();
 
-    final url = await openUrlFor?.call(channel) ?? channel.url;
+    final String url;
+    try {
+      url = await openUrlFor?.call(channel) ?? channel.url;
+    } catch (e) {
+      // Resolution precedes the decoder paths and their lock cleanup.
+      _reloadingCurrentChannel = false;
+      if (currentChannel?.id == channel.id && controller == originalController) {
+        reconnectStatus = null;
+        error = e.toString();
+        notifyListeners();
+      }
+      return;
+    }
     // 1. The same player takes the stream again, on its own decoder (what a
     // channel zap does). A second player beside a 4K one can't get a
     // decoder on the Homatics' S905X4 (one 4K HEVC decoder:

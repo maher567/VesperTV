@@ -1,27 +1,37 @@
+import 'package:nox_iptv/models/archive_models.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nox_iptv/services/trailer_service.dart';
 import 'package:nox_iptv/widgets/trailer_button.dart';
 
 void main() {
-  testWidgets('missing handler hides the action; failed launch retains focus',
-      (tester) async {
+  testWidgets('missing handler hides the action; failed launch retains focus', (
+    tester,
+  ) async {
     final node = FocusNode();
-    const request =
-        TrailerRequest(title: 'Film', series: false, supplied: ['AbCdEfGhI12']);
+    const request = TrailerRequest(
+      title: 'Film',
+      series: false,
+      supplied: ['AbCdEfGhI12'],
+      suppliedStreams: [ArchiveStream(url: 'https://media.invalid/preview')],
+    );
     var available = false;
     var opened = 0;
     Widget page() => MaterialApp(
-        home: Scaffold(
-            body: TrailerButton(
-                key: ValueKey(available),
-                request: request,
-                focusNode: node,
-                available: (_) async => available,
-                open: (_) async {
-                  opened++;
-                  return false;
-                })));
+      home: Scaffold(
+        body: TrailerButton(
+          key: ValueKey(available),
+          request: request,
+          focusNode: node,
+          available: (_) async => available,
+          open: (uri) async {
+            expect(uri.host, 'media.invalid');
+            opened++;
+            return false;
+          },
+        ),
+      ),
+    );
     await tester.pumpWidget(page());
     await tester.pumpAndSettle();
     expect(find.text('Trailer'), findsNothing);

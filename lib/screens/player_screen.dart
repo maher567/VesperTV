@@ -1212,6 +1212,14 @@ class _PlayerScreenState extends State<PlayerScreen>
   /// Refreshed on every build, same pattern as [_isTvLayout] — read from
   /// [_handleUp]/[_handleDown], which don't run during a build themselves.
   bool _hasSwitchButton = false;
+  final _retryFocus = FocusNode(debugLabel: 'player-retry');
+  bool _hasRetry = false;
+
+  bool get _errorFocused => _retryFocus.hasFocus || _switchButtonFocus.hasFocus;
+
+  void _focusErrorFromBelow() {
+    (_hasSwitchButton ? _switchButtonFocus : _retryFocus).requestFocus();
+  }
 
   bool get _focusInBar =>
       _topScope.hasFocus || _bottomScope.hasFocus || _optionsScope.hasFocus;
@@ -1284,6 +1292,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     _playback.addListener(_onGameChannel);
     _onGameChannel();
     _armWatchTimer();
+    _retryFocus.addListener(_onBarFocusChange);
     _switchButtonFocus.addListener(_onBarFocusChange);
     _scheduleChipFocus.addListener(_onBarFocusChange);
     _resetHideTimer();
@@ -1361,7 +1370,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     if (_scheduleChipFocus.hasFocus ||
         _skipFocus.hasFocus ||
         _watchFocus.hasFocus ||
-        _switchButtonFocus.hasFocus) {
+        _errorFocused) {
       return;
     }
     if (_bottomScope.hasFocus) {
@@ -1370,8 +1379,8 @@ class _PlayerScreenState extends State<PlayerScreen>
         _skipFocus.requestFocus();
       } else if (_watchOffer != null) {
         _watchFocus.requestFocus();
-      } else if (_hasSwitchButton) {
-        _switchButtonFocus.requestFocus();
+      } else if (_hasSwitchButton || _hasRetry) {
+        _focusErrorFromBelow();
       } else if (_zapInfoVisible && !_infoBar) {
         _focusScheduleChip();
       }
@@ -1393,7 +1402,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     if (_optionsScope.hasFocus || _skipFocus.hasFocus || _watchFocus.hasFocus) {
       return;
     }
-    if (_switchButtonFocus.hasFocus) {
+    if (_errorFocused) {
       _focusBottomBar();
       return;
     }
@@ -1413,6 +1422,10 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   void _handleUp() {
+    if (_switchButtonFocus.hasFocus && _hasRetry) {
+      _retryFocus.requestFocus();
+      return;
+    }
     if (!_touch) {
       _remoteUp();
       return;
@@ -1420,13 +1433,13 @@ class _PlayerScreenState extends State<PlayerScreen>
     // Info card up: Up reaches its "Channel schedule" chip first.
     if (_zapInfoVisible &&
         !_focusInBar &&
-        !_switchButtonFocus.hasFocus &&
+        !_errorFocused &&
         !_scheduleOpen) {
       _focusScheduleChip();
       return;
     }
     _resetHideTimer();
-    if (_switchButtonFocus.hasFocus) {
+    if (_errorFocused) {
       if (!_topVisible) {
         setState(() => _topVisible = true);
         return;
@@ -1444,8 +1457,8 @@ class _PlayerScreenState extends State<PlayerScreen>
         _watchFocus.requestFocus();
         return;
       }
-      if (_hasSwitchButton) {
-        _switchButtonFocus.requestFocus();
+      if (_hasSwitchButton || _hasRetry) {
+        _focusErrorFromBelow();
         return;
       }
       if (!_topVisible) {
@@ -1488,19 +1501,23 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   void _handleDown() {
+    if (_retryFocus.hasFocus && _hasSwitchButton) {
+      _switchButtonFocus.requestFocus();
+      return;
+    }
     if (!_touch) {
       _remoteDown();
       return;
     }
     _resetHideTimer();
-    if (_switchButtonFocus.hasFocus) {
+    if (_errorFocused) {
       _focusBottomBar();
       return;
     }
     if (_topScope.hasFocus) {
       if (_tryIntraBarMove(_topScope, TraversalDirection.down)) return;
-      if (_hasSwitchButton) {
-        _switchButtonFocus.requestFocus();
+      if (_hasSwitchButton || _hasRetry) {
+        (_hasRetry ? _retryFocus : _switchButtonFocus).requestFocus();
         return;
       }
       _focusBottomBar();
@@ -2307,6 +2324,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     _fileInfoRequests.dispose();
     _topScope.removeListener(_onBarFocusChange);
     _bottomScope.removeListener(_onBarFocusChange);
+    _retryFocus.removeListener(_onBarFocusChange);
     _switchButtonFocus.removeListener(_onBarFocusChange);
     _scheduleChipFocus.removeListener(_onBarFocusChange);
     _scheduleChipFocus.dispose();
@@ -2314,6 +2332,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     _bottomScope.dispose();
     _optionsScope.dispose();
     _playFocus.dispose();
+    _retryFocus.dispose();
     _switchButtonFocus.dispose();
     _rootFocus.dispose();
     // Defensive: never leave the whole app stuck in landscape/immersive
@@ -2375,10 +2394,21 @@ class _PlayerScreenState extends State<PlayerScreen>
     final channelLink = playlist.channelLinkFor(channel);
     final linkedChannel =
         channelLink == null ? null : playlist.resolveChannelLink(channelLink);
-    // Read by [_handleUp]/[_handleDown] — kept in sync with whatever
-    // VideoPlayerPane below actually decides to show (playback.error != null
-    // && a linkedChannel to offer), same caching pattern as [_isTvLayout].
-    _hasSwitchButton = playback.error != null && linkedChannel != null;
+    // Up/Down follow the vertical order of the error actions. Automatic
+    // fallback reports reconnectStatus before publishing a terminal error.
+    final error = playback.error;
+    final status = error == null ? null : httpStatusFromPlaybackError(error);
+    _hasSwitchButton = error != null && linkedChannel != null;
+    _hasRetry = !inPip &&
+        playback.currentChannel?.isLive == true &&
+        session == null &&
+        controller != null &&
+        !playback.switching &&
+        playback.reconnectStatus == null &&
+        error != null &&
+        (status == 503 ||
+            (status == null &&
+                error.contains('ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT')));
     _touch = !prefs.isTelevision;
     _infoBar = !_touch && channel.isLive;
     // A zap shows the info bar too, display only (nothing in it focused).
@@ -2450,7 +2480,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                       _zapChannel(-1),
                   const SingleActivator(LogicalKeyboardKey.pageDown): () =>
                       _zapChannel(1),
-                  if (!_focusInBar) ...{
+                  if (!_focusInBar && !_errorFocused) ...{
                     // Back is the only way out now; Left opens the side
                     // panel on a live channel (a no-op on movies/episodes).
                     const SingleActivator(LogicalKeyboardKey.arrowLeft): () {
@@ -2540,6 +2570,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                                 fit: prefs.videoFit,
                                 fullScreen: !inPip,
                                 switchButtonFocusNode: _switchButtonFocus,
+                                retryFocusNode: _hasRetry ? _retryFocus : null,
                               ),
                             ),
                             if (!inPip) const MaherCorner(),

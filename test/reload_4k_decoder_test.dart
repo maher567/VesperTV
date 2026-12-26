@@ -101,6 +101,43 @@ void main() {
         (_) async => Directory.systemTemp.path);
   });
 
+  test('URL failure releases the live reload lock', () async {
+    final playback = PlaybackService(storage, playlist)
+      ..currentChannel = _channel
+      ..controller =
+          _FakePlayer(_channel.url, 'old', [], const Size(1920, 1080));
+    final original = PlaybackService.openUrlFor;
+    addTearDown(() {
+      PlaybackService.openUrlFor = original;
+      playback.dispose();
+    });
+    var calls = 0;
+    PlaybackService.openUrlFor = (channel) async {
+      calls++;
+      if (calls == 1) throw Exception('[HTTP 503]');
+      return channel.url;
+    };
+    playback.createController = (url,
+            {closedCaptionFile, httpHeaders = const {}}) =>
+        _FakePlayer(url, 'new', [], const Size(1920, 1080));
+    Object? escaped;
+    try {
+      await playback.reloadCurrentChannel();
+    } catch (e) {
+      escaped = e;
+    }
+    final failure = playback.error;
+    final status = playback.reconnectStatus;
+    await playback.reloadCurrentChannel();
+    expect(calls, 2, reason: 'first error: $escaped, status: $status');
+    expect(escaped, isNull);
+    expect(failure, contains('[HTTP 503]'));
+    expect(status, isNull);
+    expect(playback.currentChannel, same(_channel));
+    expect(playback.error, isNull);
+    expect(playback.controller!.value.isPlaying, isTrue);
+  });
+
   Future<List<String>> reloadWith(Size size) async {
     final events = <String>[];
     var n = 0;

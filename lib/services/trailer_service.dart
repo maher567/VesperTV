@@ -95,20 +95,29 @@ class TrailerService {
     return data is Map ? data : {};
   }
 
+  // Only apply to trailers already selected by the source contract.
+  static bool isDirect(Uri? uri) =>
+      uri != null && ArchiveStream.internalUrl(uri.toString());
+
+  static Uri? preferred(Iterable<ArchiveStream> streams) {
+    Uri? unavailable;
+    for (final stream in streams) {
+      final uri = stream.playbackUri;
+      if (isDirect(uri)) return uri;
+      if (uri != null && uri.hasAuthority) unavailable ??= uri;
+    }
+    return unavailable;
+  }
+
   Uri _youtube(String id) => Uri.https('www.youtube.com', '/watch', {'v': id});
   Future<Uri?> _resolve(
       TrailerRequest r, List<ArchiveSource> addons, bool quick) async {
+    final supplied = preferred(r.suppliedStreams);
+    if (isDirect(supplied)) return supplied;
     for (final raw in r.supplied) {
       if (TrailerLinks.videoId(raw) case final id?) return _youtube(id);
     }
-    for (final stream in r.suppliedStreams) {
-      final uri = stream.playbackUri;
-      if (uri != null &&
-          ['http', 'https'].contains(uri.scheme) &&
-          uri.host.isNotEmpty) {
-        return uri;
-      }
-    }
+    if (supplied != null) return supplied;
     final type = r.series ? 'series' : 'movie';
     final timer = Stopwatch()..start();
     final sources = <ArchiveSource>[];
@@ -193,7 +202,7 @@ class TrailerService {
                 if (ArchiveStream.fromJson(row) case final stream?)
                   if (stream.ytId != null || _labelledTrailer(row)) stream
         ];
-        if (candidates.isNotEmpty) return candidates.first.playbackUri;
+        if (preferred(candidates) case final uri?) return uri;
       } catch (_) {/* A failing add-on does not block the next source. */}
     }
     return null;
@@ -245,7 +254,7 @@ class TrailerService {
           ArchiveStream(ytId: id),
         ...ArchiveStream.trailersFromMetadata(meta)
       ];
-      return candidates.isEmpty ? null : candidates.first.playbackUri;
+      return preferred(candidates);
     } catch (_) {
       return null; // A failing add-on does not block the next source.
     }

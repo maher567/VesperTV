@@ -23,6 +23,7 @@ List<Widget> externalPlayerOptions<T>(
 /// (Android's list, this once); no app set = one row, Android asks. Both
 /// pop [result]; which one it was waits in [ExternalPlayer.choose].
 List<Widget> externalPlayerRows<T>(BuildContext menuContext, T result) {
+  if (!ExternalPlayer.available) return const [];
   final player = ExternalPlayer.instance;
   Widget row(String label, {required bool ask}) => TvDialogOption(
         onPressed: () {

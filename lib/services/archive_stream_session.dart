@@ -132,6 +132,8 @@ class ArchiveStreamSession extends ChangeNotifier {
       }
       return;
     }
+    // Filter before ranking, resume, automatic selection and source changes.
+    result = result.where((o) => o.stream.internalCandidate).toList();
     _results[key] = result;
     final left = failed || result.isNotEmpty ? null : leftOut;
     if (left != null) {

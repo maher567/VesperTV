@@ -126,8 +126,12 @@ class ExternalPlayer {
   /// VLC's package: Settings' note on its storage access.
   static const vlcPackage = 'org.videolan.vlc';
 
-  /// The one gate for every part of this (Settings rows, hold menus, the
-  /// player tile, the arrows' choice); tests replace it.
+  /// Playback stays inside VesperTV, including upgrades with saved app
+  /// preferences. Platform detection alone must never enable a handoff.
+  static bool get internalOnly => true;
+  static bool get available => !internalOnly && onAndroid();
+
+
   static bool Function() onAndroid = () => Platform.isAndroid;
 
   StorageService? _storage;
@@ -248,7 +252,7 @@ class ExternalPlayer {
   /// Whether [storage]'s setting sends live channels elsewhere: the startup
   /// resume then shows its pill instead of opening another app by itself.
   static bool takesLiveTv(StorageService storage) =>
-      onAndroid() &&
+      available &&
       ExternalPlayerMode.fromName(storage.getExternalPlayerMode())
           .takes(ExternalPlayKind.live);
 
@@ -256,7 +260,7 @@ class ExternalPlayer {
   /// app or Ask each time), or streams opening there automatically. The
   /// player's External player tile shows then; never touched = no tile.
   static bool inUse(StorageService storage) =>
-      onAndroid() &&
+      available &&
       (storage.externalPlayerAppChosen() ||
           ExternalPlayerMode.fromName(storage.getExternalPlayerMode()) !=
               ExternalPlayerMode.off);
@@ -274,7 +278,7 @@ class ExternalPlayer {
   /// "Open in external player" can be offered for [channel] (a hold menu):
   /// Android, and a stream another app can open ([kindOf]).
   bool canOpen(Channel channel) =>
-      _storage != null && onAndroid() && kindOf(channel) != null;
+      _storage != null && available && kindOf(channel) != null;
 
   /// The Player app's name for "Open in VLC"; null = Ask each time, or never
   /// chosen: Android asks.
@@ -312,6 +316,10 @@ class ExternalPlayer {
   /// What [channel] is for [ExternalPlayerMode], or null when it always
   /// plays in VesperTV.
   static ExternalPlayKind? kindOf(Channel channel) {
+    // Covers automatic handoff and forced actions in the player itself.
+    if (Channel.isArchiveId(channel.rawId) || Channel.isHubLiveId(channel.rawId)) {
+      return null;
+    }
     // Trailers (and anything else marked one-off).
     if (channel.transientPlayback) return null;
     // Recordings and the network folder: files VesperTV opens itself.
@@ -319,11 +327,8 @@ class ExternalPlayer {
     // DRM (#KODIPROP keys / license): only VesperTV's player has them.
     if (channel.httpHeaders.containsKey(StreamDrm.headerKey)) return null;
     final url = channel.url;
-    final hubLive = Channel.isHubLiveId(channel.rawId);
-    // A Media Hub Live TV channel gets its link when it plays.
-    if (url.isEmpty && !hubLive) return null;
-    if (url.isNotEmpty && !_networkLink(url)) return null;
-    if (channel.isLive || hubLive || Channel.isCatchupId(channel.rawId)) {
+    if (url.isEmpty || !_networkLink(url)) return null;
+    if (channel.isLive || Channel.isCatchupId(channel.rawId)) {
       return ExternalPlayKind.live;
     }
     return ExternalPlayKind.vod;
@@ -344,7 +349,7 @@ class ExternalPlayer {
   /// The one decision: does this full-screen play go to another app?
   static bool shouldHandle(Channel channel, ExternalPlayerMode mode,
       {required bool android}) {
-    if (!android || mode == ExternalPlayerMode.off) return false;
+    if (internalOnly || !android || mode == ExternalPlayerMode.off) return false;
     final kind = kindOf(channel);
     return kind != null && mode.takes(kind);
   }
@@ -384,7 +389,7 @@ class ExternalPlayer {
   /// Asks Android which apps open a video link (Settings, each time it
   /// opens: a player installed since shows up).
   Future<List<ExternalPlayerApp>> loadApps() async {
-    if (!onAndroid()) return _apps = const [];
+    if (!available) return _apps = const [];
     try {
       final raw =
           await methodChannel.invokeListMethod<Object?>('apps') ?? const [];
@@ -421,7 +426,7 @@ class ExternalPlayer {
   Future<bool> handOff(Channel channel,
       {bool force = false, Duration? from}) async {
     final storage = _storage;
-    if (storage == null || !(force ? canOpen(channel) : wants(channel))) {
+    if (!available || storage == null || !(force ? canOpen(channel) : wants(channel))) {
       return false;
     }
     // A second press while the first one is starting the other app.

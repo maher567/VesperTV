@@ -18,7 +18,6 @@ import '../services/play_on_tv/play_on_tv_items.dart';
 import '../widgets/play_on_tv_sheet.dart';
 import '../services/storage_service.dart';
 import '../services/tracker_sync.dart';
-import '../services/external_player.dart';
 import '../widgets/detail_header.dart';
 import '../widgets/download_sheet.dart';
 import '../widgets/watch_list_button.dart';
@@ -61,8 +60,6 @@ class _ArchiveDetailScreenState extends State<ArchiveDetailScreen> {
   final _plotNode = FocusNode(debugLabel: 'archive-plot');
   final _restartNode = FocusNode(debugLabel: 'archive-restart');
   final _discoveryNode = FocusNode(debugLabel: 'archive-discovery');
-  final _externalNode = FocusNode(debugLabel: 'archive-external');
-  final _otherPlayerNode = FocusNode(debugLabel: 'archive-other-player');
   final _playOnTvNode = FocusNode(debugLabel: 'archive-play-on-tv');
   final _watchListNode = FocusNode(debugLabel: 'archive-watch-list');
   final _downloadNode = FocusNode(debugLabel: 'archive-download');
@@ -106,8 +103,6 @@ class _ArchiveDetailScreenState extends State<ArchiveDetailScreen> {
     _playNode.dispose();
     _plotNode.dispose();
     _restartNode.dispose();
-    _externalNode.dispose();
-    _otherPlayerNode.dispose();
     _playOnTvNode.dispose();
     _watchListNode.dispose();
     _downloadNode.dispose();
@@ -132,8 +127,7 @@ class _ArchiveDetailScreenState extends State<ArchiveDetailScreen> {
     }
   }
 
-  /// [external]: Play in external player (the stream picked as Play does).
-  Future<void> _play({bool restart = false, bool external = false}) async {
+  Future<void> _play({bool restart = false}) async {
     if (_starting) return;
     await _backgroundTrailer.currentState?.stop();
     if (!mounted || _starting) return;
@@ -145,7 +139,7 @@ class _ArchiveDetailScreenState extends State<ArchiveDetailScreen> {
     if (!mounted) return;
     try {
       await playArchiveTitle(context,
-          source: widget.source, meta: _meta, external: external);
+          source: widget.source, meta: _meta);
     } finally {
       if (mounted) setState(() => _starting = false); // + refresh progress
     }
@@ -257,11 +251,6 @@ class _ArchiveDetailScreenState extends State<ArchiveDetailScreen> {
     final positionMs = storage.getLastPosition(movieId);
     final watched = storage.isFullyWatched(movieId);
     final resume = positionMs > 0 && !watched;
-    // As on the playlist movie page (owner, 2026-12-03): Play in external
-    // player in the Cast button's place (the names are in the line above,
-    // Cast and credits below), on Android with a Player app set up.
-    final external = ExternalPlayer.inUse(storage);
-    final another = external && ExternalPlayer.appName(storage) != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -313,8 +302,6 @@ class _ArchiveDetailScreenState extends State<ArchiveDetailScreen> {
             if (resume) _restartNode,
             _watchListNode,
             if (downloadsAvailable) _downloadNode,
-            if (external) _externalNode,
-            if (another) _otherPlayerNode,
           ],
           child: Wrap(spacing: 10, runSpacing: 10, children: [
             DetailPillButton(
@@ -350,29 +337,6 @@ class _ArchiveDetailScreenState extends State<ArchiveDetailScreen> {
                 scale: 1,
                 build: (context) => archiveDownloadItems(context,
                     source: widget.source, meta: _meta),
-              ),
-            if (external)
-              DetailPillButton(
-                focusNode: _externalNode,
-                icon: Icons.open_in_new_rounded,
-                label: ExternalPlayer.openLabel(storage,
-                    otherwise: tr('Play in external player')),
-                scale: 1,
-                onPressed: () {
-                  ExternalPlayer.instance.choose(ask: false);
-                  _play(restart: watched, external: true);
-                },
-              ),
-            if (another)
-              DetailPillButton(
-                focusNode: _otherPlayerNode,
-                icon: Icons.apps_rounded,
-                label: tr('Open in another player…'),
-                scale: 1,
-                onPressed: () {
-                  ExternalPlayer.instance.choose(ask: true);
-                  _play(restart: watched, external: true);
-                },
               ),
             // Phones: this movie on a TV, at the same point.
             if (PlayOnTv.canSend)

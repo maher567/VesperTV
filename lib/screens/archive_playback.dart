@@ -22,7 +22,6 @@ import '../services/archive_resume_source.dart';
 import '../services/archive_stream_size.dart';
 import '../services/storage_service.dart';
 import '../services/desktop_mini_player.dart';
-import '../services/external_player.dart';
 import '../services/playback_service.dart';
 import '../services/recording_service.dart';
 import '../services/tracker_api.dart';
@@ -40,7 +39,6 @@ import '../widgets/roll_down_menu.dart';
 import 'desktop_player_screen.dart';
 import 'player_screen.dart';
 import 'series_detail_screen.dart';
-import 'youtube_playback.dart';
 import '../utils/app_store.dart';
 import '../utils/desktop_platform.dart';
 import '../services/usenet_streams.dart';
@@ -130,6 +128,7 @@ Future<ResolvedLink> _resolve(ArchiveService service, ArchiveStreamOption o,
 Future<ResolvedLink> resolveArchiveOption(
     ArchiveService service, ArchiveStreamOption o,
     {ArchiveVideo? episode}) async {
+  if (!o.stream.internalCandidate) throw const LinkOpenFailed();
   if (!kAppStoreBinary && o.stream.isUsenet) {
     final waiting = tr('Opening the usenet file…');
     TopNotice.show(waiting, duration: const Duration(seconds: 90));
@@ -247,11 +246,11 @@ Future<void> playArchiveTitle(
   List<Channel>? queue,
   Map<String, ArchiveVideo> videosById = const {},
   ArchiveStreamOption? chosen,
-  // Play in external player / Open in external player (Android): the stream
-  // picked as usual goes to the Player app whatever Settings' automatic
-  // choice says; the app can't open it = VesperTV's player, with a notice.
-  bool external = false,
 }) async {
+  if (chosen != null && !chosen.stream.internalCandidate) {
+    TopNotice.show(tr('No playable stream for this title.'));
+    return;
+  }
   final service = context.read<ArchiveService>();
   final playback = context.read<PlaybackService>();
   final storage = context.read<StorageService>();
@@ -313,16 +312,17 @@ Future<void> playArchiveTitle(
           : null;
   Map<String, String>? resolvedHeaders;
   // A link that failed at the provider: say so and offer the others.
-  while (resolvedUrl == null && picked!.stream.ytId == null) {
+  while (resolvedUrl == null) {
+    final candidate = picked!;
     final ResolvedLink link;
     try {
-      link = await _resolve(service, picked, episode: episode);
+      link = await _resolve(service, candidate, episode: episode);
     } on LinkOpenFailed {
       // The release can't be read (articles gone, a compressed archive, the
       // server refused): said like a dead link, the others offered.
       if (!context.mounted || !resumeSource.isCurrent) return;
       _providerFailed(context);
-      session.exclude(picked);
+      session.exclude(candidate);
       options = session.options;
       if (options.isEmpty && !session.loading) return;
       picked = await pickArchiveStream(context, options, session: session);
@@ -331,18 +331,18 @@ Future<void> playArchiveTitle(
       }
       continue;
     } catch (error) {
-      if (!_isSilo(picked)) rethrow;
+      if (!_isSilo(candidate)) rethrow;
       if (context.mounted) _serverPlayFailed(context, error);
       return;
     }
     if (!context.mounted || !resumeSource.isCurrent) return;
-    if (!archiveProviderFailed(picked, link.url, link.totalBytes)) {
+    if (!archiveProviderFailed(candidate, link.url, link.totalBytes)) {
       resolvedUrl = link.url;
       resolvedHeaders = link.headers;
       break;
     }
     _providerFailed(context);
-    session.exclude(picked);
+    session.exclude(candidate);
     options = session.options;
     if (options.isEmpty && !session.loading) return;
     picked = await pickArchiveStream(context, options, session: session);
@@ -351,9 +351,8 @@ Future<void> playArchiveTitle(
     }
   }
   final first = picked!;
-  if (first.stream.ytId case final video?) {
-    await playYouTubeVideo(context, video, meta.name,
-        mediaFileInfo: archiveMediaFileInfo(first));
+  if (!first.stream.internalCandidate || !ArchiveStream.internalUrl(resolvedUrl)) {
+    TopNotice.show(tr('No playable stream for this title.'));
     return;
   }
   final tracked = service
@@ -366,7 +365,7 @@ Future<void> playArchiveTitle(
           redirectedStreamHeaders(
               first.stream.requestHeaders,
               Uri.parse(first.stream.url),
-              Uri.parse(resolvedUrl ?? first.stream.url)));
+              Uri.parse(resolvedUrl)));
   resumeSource.traceChoice(restored, first,
       resolvedUrl: channel.url,
       via: identical(chosen, first)
@@ -422,8 +421,8 @@ Future<void> playArchiveTitle(
       o = await pickArchiveStream(context, restoredNext.options);
     }
     if (o == null || !nextResume.isCurrent) return null;
+    if (!o.stream.internalCandidate) return null;
     await nextResume.remember(o);
-    if (o.stream.ytId != null) return null;
     picked = o; // the episode after follows this one
     selectedStreams[placeholder.id] = o;
     final ch = service
@@ -445,6 +444,7 @@ Future<void> playArchiveTitle(
       }
     }
     final nextUrl = reuse ?? nextLink!.url;
+    if (!ArchiveStream.internalUrl(nextUrl)) return null;
     final nextChannel = ch.copyWith(
         url: nextUrl,
         httpHeaders: nextLink?.headers ??
@@ -491,6 +491,10 @@ Future<void> playArchiveTitle(
       }
       final url = link.url;
       if (!resumeSource.isCurrent) return null;
+      if (!ArchiveStream.internalUrl(url)) {
+        TopNotice.show(tr('No playable stream for this title.'));
+        return null;
+      }
       return service
           .channelFor(source, meta, option.stream, episode: videoFor(id))
           .copyWith(
@@ -526,10 +530,6 @@ Future<void> playArchiveTitle(
                   : null,
             )));
   } else {
-    // Settings > Playback > external player (one title: no Up Next).
-    if (await ExternalPlayer.instance.handOff(channel, force: external)) {
-      return;
-    }
     if (!context.mounted) return;
     playback.setUpNextQueue(hasQueue ? queue : null,
         resolve: hasQueue ? resolve : null,
@@ -736,18 +736,6 @@ Future<void> openArchiveSeries(
         videosById: videosById);
   }
 
-  // Hold OK on an episode > Open in external player: that one episode.
-  Future<void> playExternally(Channel episode) async {
-    final video = videosById[episode.id];
-    if (video == null) return;
-    await playArchiveTitle(context,
-        source: source,
-        meta: meta,
-        episode: video,
-        videosById: videosById,
-        external: true);
-  }
-
   return Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => SeriesDetailScreen(
             series: XtreamSeries(
@@ -761,7 +749,6 @@ Future<void> openArchiveSeries(
             ),
             loadEpisodes: load,
             playEpisode: play,
-            playEpisodeExternally: playExternally,
             playOnTvItem: (episode) => switch (videosById[episode.id]) {
               final v? => PlayOnTvItems.hub(source, meta, episode: v),
               null => null,

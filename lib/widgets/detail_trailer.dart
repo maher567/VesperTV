@@ -55,18 +55,11 @@ class DetailTrailerState extends State<DetailTrailer>
   var _playerKey = GlobalKey<TrailerVideoState>();
   PageRoute<void>? _route;
 
-  /// What plays: a YouTube trailer's own file when we have it ([_found]
-  /// stays the YouTube link, kept as [_youtubeFallback] in case the file
-  /// won't play), else the trailer link itself.
   Uri? _uri;
   Uri? _found;
-  Uri? _youtubeFallback;
   TrailerRequest? _activeRequest;
   bool _picture = false;
 
-  /// YouTube's web player stands in because YouTube's bot check refused
-  /// the file ([YouTubeStreams.botCheck]): it is usually refused there too.
-  bool _botFallback = false;
   Future<void>? _pausing;
   bool _foreground = true, _visible = true, _stopped = false, _finished = false;
   int _generation = 0;
@@ -130,7 +123,6 @@ class DetailTrailerState extends State<DetailTrailer>
       setState(() {
         _uri = null;
         _found = null;
-        _youtubeFallback = null;
       });
     }
     await closing;
@@ -152,9 +144,7 @@ class DetailTrailerState extends State<DetailTrailer>
     setState(() {
       _uri = null;
       _found = null;
-      _youtubeFallback = null;
       _picture = false;
-      _botFallback = false;
       _activeRequest = null;
     });
     return closing;
@@ -191,33 +181,8 @@ class DetailTrailerState extends State<DetailTrailer>
         await _clearPreview();
         if (!mounted || generation != _generation) return;
       }
-      if (uri == null) return;
-      // A YouTube trailer plays its own file in our player (owner,
-      // 2026-11-26: YouTube's web player took 6-7 s on the Homatics);
-      // the web player stays the fallback.
-      var play = uri;
-      final youtubeId = TrailerLinks.videoId(uri.toString());
-      if (youtubeId != null &&
-          (widget.youtubeStream != null || YouTubeStreams.supported)) {
-        final stream = await (widget.youtubeStream ??
-                YouTubeStreams.instance.resolve)(youtubeId)
-            .catchError((Object _) => null);
-        if (!mounted || generation != _generation) return;
-        if (stream?.large case final direct?) play = direct;
-      }
-      final botFallback = play == uri &&
-          youtubeId != null &&
-          widget.youtubeStream == null &&
-          YouTubeStreams.instance.botCheck;
-      // Apple TV has no web view for a YouTube one (direct trailers play).
-      if (isAppleTv && TrailerLinks.videoId(play.toString()) != null) return;
-      // Send log: a Fire TV Stick was closed for low memory right after a
-      // show page's automatic trailer (4K episode just before, 2026-11-16).
-      final kind = TrailerLinks.videoId(play.toString()) != null
-          ? 'youtube'
-          : play != uri
-              ? 'youtube file'
-              : 'direct ${uri.host}';
+      if (uri == null || !TrailerService.isDirect(uri)) return;
+      final kind = 'direct ${uri.host}';
       unawaited(DeviceMemoryService.describeFree().then((free) =>
           debugPrint('Trailer: auto $kind ${free ?? ''}'.trimRight())));
       if (usesMediaKit) {
@@ -231,9 +196,7 @@ class DetailTrailerState extends State<DetailTrailer>
           _playerKey = GlobalKey<TrailerVideoState>();
           _activeRequest = request;
           _found = uri;
-          _uri = play;
-          _youtubeFallback = play != uri ? uri : null;
-          _botFallback = botFallback;
+          _uri = uri;
         });
       }
     } catch (_) {
@@ -244,27 +207,7 @@ class DetailTrailerState extends State<DetailTrailer>
   void _finish() {
     if (!mounted || _finished) return;
     _finished = true;
-    // YouTube's player gave up too (an error, or nothing in 20 s): say why.
-    if (_botFallback && !_picture) tellIfYouTubeBlocked();
     unawaited(_returnToArtwork());
-  }
-
-  /// The YouTube file wouldn't play: YouTube's own player, once.
-  void _failed() {
-    final fallback = _youtubeFallback;
-    if (!mounted || fallback == null || _uri == null) return _finish();
-    debugPrint('Trailer: file failed, YouTube player instead');
-    if (TrailerLinks.videoId(fallback.toString()) case final id?) {
-      YouTubeStreams.instance.forget(id);
-    }
-    if (isAppleTv) return _finish();
-    final closing = _closePlayer();
-    setState(() {
-      _youtubeFallback = null;
-      _playerKey = GlobalKey<TrailerVideoState>();
-      _uri = fallback;
-    });
-    unawaited(closing);
   }
 
   Future<void> _returnToArtwork() async {
@@ -311,7 +254,7 @@ class DetailTrailerState extends State<DetailTrailer>
             key: _playerKey,
             uri: uri,
             onFinished: _finish,
-            onFailed: _failed,
+            onFailed: _finish,
             onPlaying: () {
               if (!mounted || _picture) return;
               unawaited(DeviceMemoryService.describeFree().then((free) =>
@@ -404,6 +347,12 @@ class TrailerVideoState extends State<TrailerVideo> {
   @override
   void initState() {
     super.initState();
+    if (!TrailerService.isDirect(widget.uri)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _failed();
+      });
+      return;
+    }
     _timeout = Timer(const Duration(seconds: 20), _failed);
     // V-Musik: a trailer plays with sound, so the music pauses (owner:
     // never both). Its player (file or YouTube's) isn't PlaybackService's
@@ -576,6 +525,7 @@ class TrailerVideoState extends State<TrailerVideo> {
 
   @override
   Widget build(BuildContext context) {
+    if (!TrailerService.isDirect(widget.uri)) return const SizedBox.shrink();
     if (_document case final document?) {
       return (widget.youtubeBuilder ??
               (doc, controller, event) => YouTubePlatformView(

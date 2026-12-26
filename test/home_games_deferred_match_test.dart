@@ -4,10 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nox_iptv/models/channel.dart';
 import 'package:nox_iptv/models/sports.dart';
 import 'package:nox_iptv/screens/home_screen.dart';
+import 'package:nox_iptv/screens/tv_home_screen.dart';
 import 'package:nox_iptv/services/app_preferences.dart';
 import 'package:nox_iptv/services/archive_service.dart';
 import 'package:nox_iptv/services/epg_service.dart';
 import 'package:nox_iptv/services/home_rows.dart';
+import 'package:nox_iptv/services/launch_update.dart';
 import 'package:nox_iptv/services/multiview_sports.dart';
 import 'package:nox_iptv/services/playback_service.dart';
 import 'package:nox_iptv/services/playlist_manager.dart';
@@ -15,6 +17,7 @@ import 'package:nox_iptv/services/sports_channel_matcher.dart';
 import 'package:nox_iptv/services/startup_jobs.dart';
 import 'package:nox_iptv/services/storage_service.dart';
 import 'package:nox_iptv/services/viewer_profile_service.dart';
+import 'package:nox_iptv/utils/route_observer.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -59,8 +62,14 @@ void main() {
   /// Home with only Today's games: two live games on [GuidePlaylist]'s
   /// channel, which the stand-in knows only when asked to match.
   Future<({_Playback playback, List<bool> asks, Future<void> Function() close})>
-      home(WidgetTester tester) async {
-    tester.view.physicalSize = const Size(1920, 1080);
+      home(WidgetTester tester, {bool phone = false}) async {
+    if (phone) {
+      final previous = LaunchUpdate.debugCheck;
+      LaunchUpdate.debugCheck = () async => null;
+      addTearDown(() => LaunchUpdate.debugCheck = previous);
+    }
+    tester.view.physicalSize =
+        phone ? const Size(420, 900) : const Size(1920, 1080);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     SharedPreferences.setMockInitialValues({});
@@ -97,19 +106,26 @@ void main() {
             'dev.flutter.pigeon.wakelock_plus_platform_interface.WakelockPlusApi.toggle',
             (_) async => const StandardMessageCodec().encodeMessage([null]));
     StartupJobs.begin();
-    await tester.pumpWidget(MultiProvider(providers: [
-      Provider<StorageService>.value(value: storage),
-      ChangeNotifierProvider<PlaylistManager>.value(value: playlist),
-      ChangeNotifierProvider<PlaybackService>.value(value: playback),
-      ChangeNotifierProvider<AppPreferences>.value(value: prefs),
-      ChangeNotifierProvider<ViewerProfileService>.value(value: viewers),
-      ChangeNotifierProvider<EpgService>.value(value: epg),
-      ChangeNotifierProvider<ArchiveService>.value(value: archive),
-    ], child: const MaterialApp(home: HomeScreen())));
+    await tester.pumpWidget(MultiProvider(
+        providers: [
+          Provider<StorageService>.value(value: storage),
+          ChangeNotifierProvider<PlaylistManager>.value(value: playlist),
+          ChangeNotifierProvider<PlaybackService>.value(value: playback),
+          ChangeNotifierProvider<AppPreferences>.value(value: prefs),
+          ChangeNotifierProvider<ViewerProfileService>.value(value: viewers),
+          ChangeNotifierProvider<EpgService>.value(value: epg),
+          ChangeNotifierProvider<ArchiveService>.value(value: archive),
+        ],
+        child: phone
+            ? MaterialApp(
+                navigatorObservers: [appRouteObserver],
+                home: const TvHomeScreen())
+            : const MaterialApp(home: HomeScreen())));
     await tester.pumpAndSettle();
     Future<void> close() async {
       await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump(const Duration(seconds: 11));
+      // Landscape mounts _TvClockText, which checks mounted after 30s.
+      await tester.pump(Duration(seconds: phone ? 30 : 11));
       viewers.dispose();
       playback.dispose();
       playlist.dispose();
@@ -121,6 +137,62 @@ void main() {
 
     return (playback: playback, asks: asks, close: close);
   }
+
+  testWidgets('phone rotation keeps both Home games selectable',
+      (tester) async {
+    final h = await home(tester, phone: true);
+    final screen = find.byType(HomeScreen);
+    // The card's event ID is in its model, not in its visible label.
+    Finder card(String id) => find.descendant(
+        of: screen,
+        matching: find.byWidgetPredicate(
+            (w) =>
+                w.runtimeType.toString() == '_GameCardFace' &&
+                (w as dynamic).game.id == id,
+            description: 'game $id'));
+
+    Future<void> checkGames() async {
+      expect(screen.hitTestable(), findsOneWidget);
+      for (final id in ['1', '2']) {
+        final face = card(id);
+        expect(face, findsOneWidget);
+        // The horizontal shelf is wider than the portrait viewport.
+        await tester.ensureVisible(face);
+        await tester.pumpAndSettle();
+        expect(face.hitTestable(), findsOneWidget);
+        for (final team in ['A$id', 'H$id']) {
+          expect(find.descendant(of: face, matching: find.text(team)),
+              findsOneWidget);
+        }
+      }
+    }
+
+    try {
+      // Drain the root's delayed launch update check.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Home').hitTestable().last);
+      await tester.pumpAndSettle();
+      await checkGames();
+      for (final size in [const Size(900, 420), const Size(420, 900)]) {
+        tester.view.physicalSize = size;
+        await tester.pumpAndSettle();
+        await checkGames();
+      }
+
+      final context = tester.element(screen);
+      final storage = context.read<StorageService>();
+      final channel = context.read<PlaylistManager>().channels.single;
+      await tester.tap(card('2'));
+      await tester.idle();
+      final picks = SportsChannelPicks.load(storage);
+      expect(picks.channelIdFor(_game('2', 20)), channel.id);
+      expect(picks.channelIdFor(_game('1', 40)), isNull);
+      expect(tester.takeException(), isNull);
+    } finally {
+      await h.close();
+    }
+  });
 
   testWidgets('right after a launch the cards show without a channel match',
       (tester) async {
