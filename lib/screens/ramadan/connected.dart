@@ -19,18 +19,33 @@ class ConnectedShelf extends StatefulWidget {
 
 class _ConnectedShelfState extends State<ConnectedShelf> {
   late final api = ArchiveApiService(client: widget.client);
-  late Future<ArchiveMeta?> load = fetch();
-  Future<ArchiveMeta?> fetch() async {
+  String? selected;
+  Future<List<ArchiveMeta>>? load;
+  late String base;
+  Future<ArchiveMeta>? episodes;
+
+  Future<List<ArchiveMeta>> fetch() async {
     final source = await api
         .fetchManifest('http://127.0.0.1:${widget.port}/manifest.json');
-    final rows = await api.fetchCatalog(source.baseUrl, source.catalogs.single);
-    if (rows.isEmpty) return null;
-    final show = rows.first;
-    final full = await api.fetchMeta(source.baseUrl, show.type, show.id);
-    if (full == null || full.id != show.id || full.type != ArchiveType.series) {
+    base = source.baseUrl;
+    final rows = await api.fetchCatalog(base, source.catalogs.single);
+    if (rows.isNotEmpty && mounted) {
+      select(rows.where((row) => row.id == selected).firstOrNull ?? rows.first);
+    }
+    return rows;
+  }
+
+  void select(ArchiveMeta row) {
+    selected = row.id;
+    episodes = null;
+  }
+
+  Future<ArchiveMeta> metadata(ArchiveMeta row) async {
+    final full = await api.fetchMeta(base, row.type, row.id);
+    if (full == null || full.id != row.id || full.type != ArchiveType.series) {
       throw const FormatException('Unexpected series');
     }
-    return full.videos.isEmpty ? null : full;
+    return full;
   }
 
   @override
@@ -40,143 +55,188 @@ class _ConnectedShelfState extends State<ConnectedShelf> {
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<ArchiveMeta?>(
-      future: load,
+  Widget build(BuildContext context) => FutureBuilder<List<ArchiveMeta>>(
+      future: load ??= fetch(),
       builder: (context, snapshot) {
         final busy = snapshot.connectionState != ConnectionState.done;
-        // FutureBuilder retains previous data while a new request is pending.
-        final show = busy ? null : snapshot.data;
+        final rows = busy
+            ? const <ArchiveMeta>[]
+            : snapshot.data ?? const <ArchiveMeta>[];
         final phone = MediaQuery.sizeOf(context).width < 760;
-        final pad = phone ? 18.0 : 52.0;
+        final inset = phone ? 16.0 : 44.0;
+        final index = rows.indexWhere((row) => row.id == selected);
         return SingleChildScrollView(
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-              SizedBox(
-                  height: phone ? 325 : 360,
-                  child: Stack(children: [
-                    Positioned(
-                        top: 0,
-                        left: 0,
-                        right:
-                            phone ? 0 : MediaQuery.sizeOf(context).width * .30,
-                        height: phone ? 225 : 360,
-                        child: const CustomPaint(painter: RiverNight(0))),
-                    Positioned.fill(
-                        child: DecoratedBox(
-                            decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                    begin: phone
-                                        ? Alignment.topCenter
-                                        : Alignment.centerLeft,
-                                    end: phone
-                                        ? Alignment.bottomCenter
-                                        : Alignment.centerRight,
-                                    colors: [ink.withAlpha(0), ink],
-                                    stops: phone
-                                        ? const [.35, .69]
-                                        : const [.3, .7])))),
-                    Positioned(
-                        right: pad,
-                        bottom: phone ? 4 : 55,
-                        left: pad,
-                        child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              label('VesperTV  •  رمضان ٢٠٢٧', phone ? 16 : 20,
-                                  color: ivory, bold: true),
-                              label(show?.name ?? 'مسلسلات رمضان',
-                                  phone ? 34 : 54,
-                                  bold: true),
-                              if (show != null)
-                                label(
-                                    'الموسم ${show.videos.first.season}  •  معاينة محلية',
-                                    phone ? 15 : 18,
-                                    color: muted)
-                            ]))
-                  ])),
-              Padding(
-                  padding: EdgeInsets.fromLTRB(pad, 12, pad, 18),
-                  child: Row(children: [
-                    Expanded(
-                        child: label('الحلقات المتاحة', phone ? 19 : 26,
-                            bold: true)),
-                    if (!busy)
-                      RemoteTile(
-                          id: 'reload',
-                          initial: show == null,
-                          onOpen: () => setState(() {
-                                load = fetch();
-                              }),
-                          child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 16, vertical: 10),
-                              decoration: BoxDecoration(
-                                  color: rose,
-                                  borderRadius: BorderRadius.circular(12)),
-                              child: Row(children: [
-                                const Icon(Icons.refresh, color: ink),
-                                label('تحديث', 16, color: ink, bold: true)
-                              ])))
-                  ])),
-              if (busy)
-                const Center(child: CircularProgressIndicator(color: rose))
-              else if (show == null)
-                Center(
-                    child: label(
-                        snapshot.hasError
-                            ? 'تعذر تحميل الحلقات'
-                            : 'لا توجد حلقات متاحة حاليًا',
-                        16,
-                        color: muted))
-              else
-                Padding(
-                    padding: EdgeInsets.symmetric(horizontal: pad),
-                    child: Wrap(spacing: 22, runSpacing: 16, children: [
-                      for (final v in show.videos)
-                        SizedBox(
-                            width: phone ? double.infinity : 310,
-                            child: RemoteTile(
-                                id: v.id,
-                                initial: v == show.videos.first,
-                                onOpen: () => details(context, v),
-                                child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(12),
-                                    child: ColoredBox(
-                                        color: const Color(0xff151d2c),
-                                        child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              AspectRatio(
-                                                  aspectRatio: phone ? 2.7 : 2,
-                                                  child: CustomPaint(
-                                                      painter: RiverNight(1 +
-                                                          (v.episode - 1) %
-                                                              4))),
-                                              Padding(
-                                                  padding:
-                                                      const EdgeInsets.all(14),
-                                                  child: Column(
-                                                      crossAxisAlignment:
-                                                          CrossAxisAlignment
-                                                              .start,
-                                                      children: [
-                                                        label(
-                                                            'الحلقة ${v.episode}  •  ${v.title}',
-                                                            19,
-                                                            bold: true),
-                                                        label(
-                                                            'تاريخ العرض  ${v.released?.split("T").first ?? "—"}',
-                                                            14,
-                                                            color: muted)
-                                                      ]))
-                                            ])))))
-                    ])),
-              const SizedBox(height: 24)
-            ]));
+            child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: inset),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(children: [
+                        Expanded(
+                            child: label('مسلسلات رمضان ٢٠٢٧', phone ? 21 : 30,
+                                color: ivory, bold: true)),
+                        if (!busy)
+                          RemoteTile(
+                              id: 'reload',
+                              initial: rows.isEmpty,
+                              onOpen: (_) => setState(() {
+                                    load = null;
+                                  }),
+                              child: Padding(
+                                  padding: const EdgeInsets.all(10),
+                                  child: Row(children: [
+                                    const Icon(Icons.refresh, color: rose),
+                                    label('تحديث', 16, color: rose, bold: true)
+                                  ]))),
+                      ]),
+                      const SizedBox(height: 12),
+                      if (busy)
+                        const Center(
+                            child: CircularProgressIndicator(color: rose))
+                      else if (rows.isEmpty)
+                        message(snapshot.hasError)
+                      else ...[
+                        LayoutBuilder(builder: (context, box) {
+                          final count = phone ? 2 : 3;
+                          const gap = 14.0;
+                          return Wrap(spacing: gap, runSpacing: gap, children: [
+                            for (final (i, row) in rows.indexed)
+                              SizedBox(
+                                  width: phone && rows.length.isOdd && i == 0
+                                      ? box.maxWidth
+                                      : (box.maxWidth - gap * (count - 1)) /
+                                          count,
+                                  child: RemoteTile(
+                                      key: ValueKey("series-${row.id}"),
+                                      id: row.id,
+                                      initial: i == index,
+                                      onOpen: (_) {
+                                        if (selected != row.id) {
+                                          setState(() => select(row));
+                                        }
+                                      },
+                                      child: seriesCard(
+                                          row,
+                                          i,
+                                          i == index,
+                                          phone,
+                                          phone &&
+                                              rows.length.isOdd &&
+                                              i == 0))),
+                          ]);
+                        }),
+                        const SizedBox(height: 24),
+                        label('حلقات  ·  ${rows[index].name}', phone ? 19 : 25,
+                            bold: true),
+                        const SizedBox(height: 12),
+                        FutureBuilder<ArchiveMeta>(
+                            key: ValueKey(selected),
+                            future: episodes ??= metadata(rows[index]),
+                            builder: (context, detail) {
+                              if (detail.connectionState !=
+                                  ConnectionState.done) {
+                                return const Center(
+                                    child:
+                                        CircularProgressIndicator(color: rose));
+                              }
+                              final videos = detail.data?.videos;
+                              if (videos == null || videos.isEmpty) {
+                                return message(detail.hasError);
+                              }
+                              return Wrap(
+                                  spacing: 18,
+                                  runSpacing: 12,
+                                  children: [
+                                    for (final v in videos)
+                                      SizedBox(
+                                          width: phone ? double.infinity : 380,
+                                          child: RemoteTile(
+                                              id: v.id,
+                                              key: ValueKey("episode-${v.id}"),
+                                              onOpen: (node) =>
+                                                  details(context, v, node),
+                                              child:
+                                                  episodeCard(v, index, phone)))
+                                  ]);
+                            }),
+                      ],
+                      const SizedBox(height: 32),
+                    ])));
       });
-  void details(BuildContext context, ArchiveVideo v) async {
+
+  Widget seriesCard(
+          ArchiveMeta row, int i, bool current, bool phone, bool hero) =>
+      Semantics(
+          selected: current,
+          child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: AspectRatio(
+                  aspectRatio: hero
+                      ? 2.5
+                      : phone
+                          ? 1.45
+                          : 1.95,
+                  child: Stack(fit: StackFit.expand, children: [
+                    CustomPaint(painter: RiverNight(i * 3 % 5)),
+                    const DecoratedBox(
+                        decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [Colors.transparent, Color(0xf5080b14)],
+                                stops: [.32, 1]))),
+                    if (current)
+                      const PositionedDirectional(
+                          top: 10,
+                          start: 10,
+                          child: Icon(Icons.check_circle,
+                              color: ivory, shadows: [Shadow(blurRadius: 8)])),
+                    PositionedDirectional(
+                        start: 12,
+                        end: 10,
+                        bottom: 10,
+                        child: label(row.name, phone ? 16 : 25,
+                            bold: true, color: current ? ivory : Colors.white))
+                  ]))));
+
+  Widget episodeCard(ArchiveVideo v, int index, bool phone) => Container(
+      decoration: BoxDecoration(
+          color: const Color(0xff171f32),
+          borderRadius: BorderRadius.circular(12)),
+      clipBehavior: Clip.antiAlias,
+      child: Row(children: [
+        SizedBox(
+            width: phone ? 106 : 164,
+            height: phone ? 88 : 108,
+            child: Stack(fit: StackFit.expand, children: [
+              CustomPaint(painter: RiverNight((2 * index + v.episode) % 5)),
+              const Center(
+                  child: Icon(Icons.play_circle_fill_rounded,
+                      color: Colors.white,
+                      size: 34,
+                      shadows: [Shadow(blurRadius: 10)]))
+            ])),
+        Expanded(
+            child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      label(v.title, 18, bold: true),
+                      label('الموسم ${v.season}  •  الحلقة ${v.episode}', 14,
+                          color: muted)
+                    ])))
+      ]));
+
+  Widget message(bool error) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 36),
+      child: Text(
+          error
+              ? 'تعذّر تحميل الفهرس. اضغط تحديث للمحاولة مجددًا.'
+              : 'لا توجد حلقات متاحة حاليًا',
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: muted)));
+  void details(BuildContext context, ArchiveVideo v, FocusNode node) async {
     final play = widget.play;
     final selected = await showDialog<bool>(
         context: context,
@@ -199,6 +259,12 @@ class _ConnectedShelfState extends State<ConnectedShelf> {
                 ]));
     if (mounted && selected == true && play != null) {
       await play(api, v);
+      // The reader temporarily excludes focus while it opens the clip.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && node.context != null && node.canRequestFocus) {
+          node.requestFocus();
+        }
+      });
     }
   }
 }
@@ -226,7 +292,7 @@ class RemoteTile extends StatefulWidget {
       required this.child,
       this.initial = false});
   final String id;
-  final VoidCallback onOpen;
+  final ValueChanged<FocusNode> onOpen;
   final Widget child;
   final bool initial;
   @override
@@ -234,9 +300,17 @@ class RemoteTile extends StatefulWidget {
 }
 
 class _RemoteTileState extends State<RemoteTile> {
+  final node = FocusNode();
+  @override
+  void dispose() {
+    node.dispose();
+    super.dispose();
+  }
+
   bool active = false;
   @override
   Widget build(BuildContext context) => Focus(
+      focusNode: node,
       autofocus: widget.initial,
       debugLabel: widget.id,
       onFocusChange: (v) {
@@ -251,14 +325,17 @@ class _RemoteTileState extends State<RemoteTile> {
             .contains(e.logicalKey)) {
           return KeyEventResult.ignored;
         }
-        if (e is KeyDownEvent) widget.onOpen();
+        if (e is KeyDownEvent) widget.onOpen(node);
         return KeyEventResult.handled;
       },
       child: Semantics(
           button: true,
           child: GestureDetector(
               key: ValueKey(widget.id),
-              onTap: widget.onOpen,
+              onTap: () {
+                node.requestFocus();
+                widget.onOpen(node);
+              },
               child: AnimatedContainer(
                   duration: const Duration(milliseconds: 140),
                   foregroundDecoration: BoxDecoration(

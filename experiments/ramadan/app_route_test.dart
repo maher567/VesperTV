@@ -121,7 +121,7 @@ void main() {
   testWidgets('CMS video from episode button to isolated Android boundary',
       (t) async {
     t.view.devicePixelRatio = 1;
-    t.view.physicalSize = const Size(1280, 800);
+    t.view.physicalSize = const Size(1280, 720);
     addTearDown(t.view.reset);
     final files = <File>[];
     var valid = false;
@@ -208,18 +208,57 @@ void main() {
     }
 
     await phase('publish');
+    await phase('expand');
     await refresh();
-    expect(find.textContaining('المفتاح'), findsOneWidget);
-    if (dir != null) {
+    final first = find.byKey(const ValueKey('r27-s1'));
+    final second = find.byKey(const ValueKey('r27-s2'));
+    expect(Directionality.of(t.element(first)), TextDirection.rtl);
+    expect(find.text('المفتاح'), findsOneWidget);
+    await t.tap(first);
+    await settle();
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await settle();
+    expect(Focus.of(t.element(second)).hasPrimaryFocus, isTrue);
+    expect(find.text('المفتاح'), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.select);
+    await finish();
+    expect(find.text('المفتاح'), findsNothing);
+    expect(find.text('المسافر'), findsOneWidget);
+    expect(find.text('الوعد'), findsOneWidget);
+    await t.tap(find.text('المسافر'));
+    await settle();
+    await t.tap(find.text('رجوع'));
+    await settle();
+    expect(
+        Focus.of(t.element(find.byKey(const ValueKey('r27-e3'))))
+            .hasPrimaryFocus,
+        isTrue);
+    Future<void> capture(String name) async {
+      if (dir == null) return;
       final boundary =
           key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
       await t.runAsync(() async {
         final image = await boundary.toImage(pixelRatio: 1.5);
         final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-        await File('$dir/p1-cms.png').writeAsBytes(bytes!.buffer.asUint8List());
+        await File('$dir/ramadan-catalog-$name.png')
+            .writeAsBytes(bytes!.buffer.asUint8List());
         image.dispose();
       });
     }
+
+    await capture('wide');
+    t.view.physicalSize = const Size(400, 880);
+    await settle();
+    await t.tap(find.byKey(const ValueKey('r27-s3')));
+    await finish();
+    expect(find.text('المسافر'), findsNothing);
+    expect(find.text('الرسالة'), findsOneWidget);
+    await capture('phone');
+    await t.tap(first);
+    await finish();
+    expect(find.text('الرسالة'), findsNothing);
+    t.view.physicalSize = const Size(1280, 720);
+    await settle();
     await play();
     for (var i = 0;
         i < 150 && find.byType(VideoPlayerHdr).evaluate().isEmpty;
@@ -238,19 +277,28 @@ void main() {
     await t.pump(const Duration(milliseconds: 500));
     await finish();
     expect(temp.listSync(), isEmpty);
+    expect(
+        Focus.of(t.element(find.byKey(const ValueKey('r27-e1'))))
+            .hasPrimaryFocus,
+        isTrue);
     await phase('withdraw');
     await play();
     await finish();
     expect(find.textContaining('تعذّر تشغيل الحلقة'), findsOneWidget);
     await refresh();
-    expect(empty, findsOneWidget);
+    expect(first, findsNothing);
+    expect(find.text('المفتاح'), findsNothing);
+    expect(find.text('الوعد'), findsOneWidget);
     await phase('publish');
     await refresh();
+    await t.tap(first);
+    await finish();
     await phase('revoke');
     await play();
     await finish();
     expect(find.text('انتهت الجلسة أو سُحبت الصلاحية'), findsOneWidget);
     expect(find.textContaining('المفتاح'), findsNothing);
+    expect(second, findsNothing);
     expect(files, hasLength(1));
     await t.pageBack();
     await settle();

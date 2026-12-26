@@ -40,7 +40,15 @@ def run(db):
                     break
                 if action == "stop":
                     return
-                if action in ("publish", "withdraw"):
+                if action == "expand":
+                    for name in ("ظل النخيل", "ليالي القمر"):
+                        editor.request("/admin/cms/series/add/", 302, name=name, _save="save")
+                    for series, number, title in [(2, 1, "الوعد"), (2, 2, "المسافر"),
+                                                  (3, 1, "الرسالة"), (3, 2, "اللقاء")]:
+                        fields = dict(form, series=series, number=number, title=title,
+                                      release_0="2000-02-09", release_1="18:00:00")
+                        editor.request("/admin/cms/episode/add/", 302, **fields)
+                elif action in ("publish", "withdraw"):
                     fields = form if action == "withdraw" else dict(
                         form, release_0="2000-02-09", release_1="18:00:00")
                     editor.request(EDIT, 302, **fields)

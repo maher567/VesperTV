@@ -63,5 +63,13 @@ dependencies. No wheels, FFmpeg, media or database are distributed here.
 For an optional local widget capture set PREVIEW_DIR to an existing private
 directory outside Git before the app_route_test command. The test uses
 installed Noto Sans Arabic, DejaVu Sans and Flutter Material Icons and saves
-p1-cms.png after publishing. The harness applies a dark theme and local fonts.
+ramadan-catalog-wide.png and ramadan-catalog-phone.png after publishing. The harness applies a dark theme and local fonts.
 Do not include this file in a commit.
+
+The connected shelf shows the first local catalog page (up to 50 series).
+Select a title with touch or remote OK to fetch only that series. Refresh
+removes stale content and keeps the selection by series ID when still visible.
+The app route scenario creates three series and five episodes through Django
+admin. It checks selection, return focus, withdrawal and permission loss.
+For the separate fast-failure and retry check run
+`flutter test --no-pub test/ramadan_shelf_test.dart`.
