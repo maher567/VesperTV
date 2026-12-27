@@ -13,7 +13,7 @@ from urllib.request import Request
 
 from PIL import Image, PngImagePlugin
 
-from acceptance import Browser, server
+from acceptance import PATTERN, Browser, server
 from cms.patterns import LICENSE, SAMPLES, SOURCE, sample
 
 EDIT = "/admin/desk/series/1/art/"
@@ -82,7 +82,7 @@ class Artwork(UploadChecks, unittest.TestCase):
             self.reader.request(READ + slot, 404)
             row = SeriesArt.objects.get(slot=slot)
             self.assertEqual((row.source, row.license_code), (SOURCE, LICENSE))
-        form = dict(series=1, season=1, number=1, title="الضوء", _save="save")
+        form = dict(**PATTERN, series=1, season=1, number=1, title="الضوء", _save="save")
         self.editor.request("/admin/cms/episode/add/", 302, **form,
                             release_0="2099-01-01", release_1="18:00:00")
         for slot in SAMPLES:

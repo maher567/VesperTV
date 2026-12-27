@@ -30,7 +30,7 @@ class SeriesAdmin(Editorial):
 
 @admin.register(Episode)
 class EpisodeAdmin(Editorial):
-    list_display = ("id", "series", "season", "number", "title", "release")
+    list_display = ("id", "series", "season", "number", "title", "release", "availability")
     # Display names in forms without putting them in audit representations.
     def formfield_for_foreignkey(self, db_field, request, **kwargs):
         field = super().formfield_for_foreignkey(db_field, request, **kwargs)

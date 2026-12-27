@@ -31,7 +31,7 @@ class NoRedirect(HTTPRedirectHandler):
 
 # Explicit attestation only for this project's generated test patterns.
 PATTERN = dict(provenance="r27-testsrc-v1", starts_0="2000-01-01", starts_1="00:00:00",
-               ends_0="2099-01-01", ends_1="00:00:00")
+               ends_0="2100-01-01", ends_1="00:00:00")
 
 
 class Browser:
@@ -86,7 +86,7 @@ class CMS(TestCase):
             passwords = [secrets.token_urlsafe(24) for _ in range(2)]
             accounts.create(*passwords)
             accounts.django.db.connections.close_all()
-            form = dict(series=1, season=1, number=1, title="المفتاح",
+            form = dict(**PATTERN, series=1, season=1, number=1, title="المفتاح",
                         release_0="", release_1="", _save="save")
             with server(db) as base:
                 editor = Browser(base).login("editor", passwords[0])

@@ -41,7 +41,7 @@ R27_VIDEO=1 python3 manage.py serve
 
 Enter distinct throwaway passwords at the prompts. Django stores salted hashes.
 Use editor at http://127.0.0.1:8765/admin/ to add one fictional series and an
-episode with a past UTC release. In the preview, select فهرس المطوّر المحلي
+episode with a past UTC release, project provenance and active UTC window (see below). In the preview, select فهرس المطوّر المحلي
 and enter the reader password. Use تحديث after changing release or clearing
 it. Use خروج to invalidate the server session. Back discards local cookies.
 The host's loopback is **not** Android's loopback. No bridge, LAN fallback,
@@ -181,16 +181,29 @@ bytes is provided. This does not implement live encoding or client seeking.
 
 ### Reader schedule in the connected developer preview
 
-Run the migrations above, including 0002. In the local editor set a UTC
-release and explicitly tick the announcement checkbox. It defaults off.
-Clearing release in the editor hides the row and resets consent. Checking
-the box authorizes disclosure of series name, season, episode number and
-time to authenticated readers. It does not expose an episode title, ID or
-URL. Catalog, metadata, stream and media still require publication.
+Migrate through 0006. Existing release and announcement settings survive,
+but no legacy episode receives a provenance or window automatically. Review
+both settings before re-enabling any synthetic fixture. In the episode
+editor select منشأ المادة only for the project's generated silent fixtures,
+then set UTC start, exclusive end and release. The later of start and release
+is the first playable instant. Both must precede end. This local attestation
+does not establish legal rights or implement DRM or territorial controls.
+
+Explicit announcement is off by default. Clearing release withdraws the row
+and resets consent. A future eligible announcement shows عرض قادم, season,
+episode number and effective time only. The series name appears in the slot
+when due. Expired slots disappear. Catalog, metadata and both images require
+at least one available episode. Each new stream or media request must qualify
+individually. Received bytes cannot be recalled. Publication counts on the
+editor desk refer to release dates, while availability also checks rights.
+
+Run `python3 -B episode_window_acceptance.py -v` for SQLite loopback HTTP
+checks with a controlled UTC clock. `art_upgrade.py` also checks populated
+PostgreSQL 0005 to 0006, explicit re-attestation and restore.
 
 Open جدول العرض after signing in. The reader-only GET /schedule.json
 returns up to ten upcoming and ten most recent announced slots. The server
-decides availability at release <= UTC now. Flutter converts the timestamp
+checks effective time <= UTC now < end. Flutter converts the timestamp
 to device-local time. Opening or refreshing with تحديث المواعيد replaces
 the list and its inline badges. No persistent reminders, polling, push or
 OS permissions. Changes require a refresh while the screen stays open.
@@ -346,7 +359,7 @@ additions and URL imports are unsupported. The DB stores re-encoded pixels,
 slot, series, source and license. Backups include those bytes.
 
 The same reader session can GET /art/r27-s1/cover or /art/r27-s1/backdrop
-for series 1 only while a released episode exists. No public media mount or
+for series 1 only while an eligible released episode exists. No public media mount or
 catalog image URL fields. Withdrawal blocks future reads.
 Run `python3 -B art_acceptance.py -v` to exercise upload and retrieval over
 loopback with disposable SQLite. No generated files belong in Git.

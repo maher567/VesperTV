@@ -41,7 +41,7 @@ class Desk(unittest.TestCase):
         accounts.enable_channels()
         for name in ("سرّ الميناء", "ليالي السرو"):
             get("/admin/cms/series/add/", 302, name=name, _save="save")
-        form = dict(series=1, season=1, number=1, title="رسالة عند الفجر",
+        form = dict(**PATTERN, series=1, season=1, number=1, title="رسالة عند الفجر",
                     release_0="", release_1="", _save="save")
         get("/admin/cms/episode/add/", 302, **form)
         self.assertIn("مسودة · 1", get(DESK).decode())

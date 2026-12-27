@@ -9,7 +9,8 @@ from hashlib import sha256
 from pathlib import Path
 
 import psycopg
-from acceptance import Browser, EDIT, server
+from datetime import datetime, timezone
+from acceptance import PATTERN, Browser, EDIT, server
 from art_acceptance import READ, UploadChecks
 from cms.patterns import LICENSE, SAMPLES, SOURCE, sample
 from postgres_acceptance import cluster, run
@@ -60,18 +61,21 @@ class Upgrade(UploadChecks, unittest.TestCase):
         keys = [secrets.token_urlsafe(24) for _ in range(2)]
         accounts.create(*keys)
         accounts.enable_channels()
-        draft = dict(series=1, season=1, number=1, title="المنارة", release_0="",
+        draft = dict(**PATTERN, series=1, season=1, number=1, title="المنارة", release_0="",
                      release_1="", _save="save")
         published = dict(draft, release_0="2000-01-01", release_1="12:00:00")
         with server("r27_test") as base:
             edit = Browser(base).login("editor", keys[0]).request
             edit("/admin/cms/series/add/", 302, name="سرّ البحر", _save="save")
-            edit("/admin/cms/episode/add/", 302, **draft)
-            edit("/admin/cms/episode/add/", 302, **dict(draft, number=2, title="الأفق",
-                 release_0="2099-01-01", release_1="12:00:00", announce="on"))
-        # Current channel forms need 0005. Seed the exact historical schema.
+        # Current forms require 0006. Seed the historical schema.
         old = MigrationExecutor(connection).loader.project_state([("cms", "0003_livechannel")]).apps
         actor = accounts.User.objects.get(username="editor")
+        for n, title in enumerate(("المنارة", "الأفق"), 1):
+            row = old.get_model("cms", "Episode").objects.create(
+                series_id=1, season=1, number=n, title=title, announce=n == 2,
+                release=datetime(2099, 1, 1, 12, tzinfo=timezone.utc) if n == 2 else None)
+            old.get_model("cms", "Audit").objects.create(
+                actor=actor.pk, target=row.pk, action="episode.create")
         for n, name in enumerate(("ليل", "نهار"), 1):
             row = old.get_model("cms", "LiveChannel").objects.create(
                 name=name, position=n, group="سماء", published=n == 1)
@@ -86,14 +90,22 @@ class Upgrade(UploadChecks, unittest.TestCase):
         self.assertEqual(before, snapshot("r27_test"))
         self.assertEqual(snapshot("r27_test", art=True)["art"], [])
         call_command("migrate", "cms", "0005", interactive=False, verbosity=0)
+        previous = snapshot("r27_test")
+        call_command("migrate", "cms", "0006", interactive=False, verbosity=0)
+        upgraded = snapshot("r27_test")
+        self.assertEqual([row[-3:] for row in upgraded["episodes"]], [(None, "", None)] * 2)
+        upgraded["episodes"] = [row[:-3] for row in upgraded["episodes"]]
+        self.assertEqual(previous, upgraded)
         connection.close()
 
         with server("r27_test") as base:
             editor = Browser(base).login("editor", keys[0])
             reader = Browser(base).login("reader", keys[1])
+            self.assertEqual(reader.read("/schedule.json")["slots"], [])
+            editor.request("/admin/cms/episode/2/change/", 302, **dict(draft, number=2,
+                           title="الأفق", release_0="2099-01-01", release_1="12:00:00", announce="on"))
             self.assertEqual(len(reader.read("/schedule.json")["slots"]), 1)
             self.assertEqual(reader.read("/live/v1/channels.json")["channels"], [])
-            from acceptance import PATTERN
             editor.request("/admin/cms/livechannel/1/change/", 302, name="ليل", position=1,
                            group="سماء", published="on", _save="save", **PATTERN)
             self.assertEqual([c["name"] for c in reader.read("/live/v1/channels.json")["channels"]], ["ليل"])

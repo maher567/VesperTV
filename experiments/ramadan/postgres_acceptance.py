@@ -81,7 +81,7 @@ class Postgres(TestCase):
         with tempfile.TemporaryDirectory(prefix="r27-pg-", dir="/tmp") as tmp:
             root = Path(tmp)
             os.environ.update(R27_PG_SOCKET=tmp, R27_DB="r27_test", HOME=tmp)
-            with cluster(root) as (ctl, start):
+            with tempfile.TemporaryDirectory() as data, cluster(root, data_root=Path(data)) as (ctl, start):
                 run(sys.executable, "manage.py", "migrate", "--noinput")
                 import accounts
                 from django.db import connection, connections
@@ -109,7 +109,7 @@ class Postgres(TestCase):
     def editorial(self, passwords):
         from django.test import Client
         from django.contrib.auth.models import User
-        form = dict(series=1, season=1, number=1, title="المفتاح",
+        form = dict(**http.PATTERN, series=1, season=1, number=1, title="المفتاح",
                     release_0="", release_1="", _save="save")
         with http.server("r27_test") as base:
             editor = http.Browser(base).login("editor", passwords[0])

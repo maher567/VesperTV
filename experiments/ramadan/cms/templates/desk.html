@@ -49,7 +49,7 @@ bdi{color:#9ff3df;letter-spacing:1px}
 {% for e in episodes %}
 <div class="row">
 <a href="{% url 'admin:cms_episode_change' e.pk %}">{{ e.title }}<small>{{ e.series.name }} · الموسم {{ e.season }} · الحلقة {{ e.number }}</small></a>
-{% if e.release %}<time dir="ltr">{{ e.release|date:"Y-m-d H:i" }}</time>{% endif %}
+{{ e.availability }} {% if e.release %}<time dir="ltr">{{ e.release|date:"Y-m-d H:i" }}</time>{% endif %}
 {% if not e.release %}<em>مسودة</em>{% elif e.release > instant %}<em class="soon">مجدول{% if e.announce %} · مُعلن{% endif %}</em>{% else %}<em class="on">منشور</em>{% endif %}
 </div>
 {% empty %}<p>لا توجد حلقات مطابقة.</p>{% endfor %}

@@ -29,7 +29,7 @@ def desk(request):
     if selected:
         episodes = episodes.filter(states[selected][1])
     series = Series.objects.annotate(visible=Count("episode", filter=Q(
-        episode__release__lte=instant))).order_by("-pk")
+        episode__in=Episode.visible().order_by()))).order_by("-pk")
     ordering = ("release", "pk") if selected == "scheduled" else ("-pk",)
     data = {
         "instant": instant, "selected": selected,

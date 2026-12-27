@@ -64,7 +64,7 @@ def hub(request, kind, pk=None, skip=0, asset=None, slot=None, rolling=False):
         if videos:
             return JsonResponse({"meta": dict(show(videos[0].series), videos=[
                 dict(id=f"r27-e{v.pk}", season=v.season, episode=v.number,
-                     title=v.title, released=v.release.isoformat()) for v in videos])})
+                     title=v.title, released=v.due.isoformat()) for v in videos])})
     elif episodes.filter(pk=pk).exists():
         if kind == "media":
             if CLIP is not None:

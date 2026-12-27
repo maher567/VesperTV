@@ -91,7 +91,7 @@ class Channels(unittest.TestCase):
         for path in (INDEX, SOURCE, FILE):
             reader.request(path, 403)
         # Existing episode editing and reading remain independent.
-        editor.request("/admin/cms/episode/1/change/", 302, series=1, season=1, number=1,
+        editor.request("/admin/cms/episode/1/change/", 302, **PATTERN, series=1, season=1, number=1,
                        title="المفتاح", release_0="2000-01-01", release_1="18:00:00", _save="save")
         self.assertEqual(reader.read(CAT)["metas"][0]["name"], "سر الميناء")
         self.assertEqual(reader.read(META)["meta"]["videos"][0]["title"], "المفتاح")

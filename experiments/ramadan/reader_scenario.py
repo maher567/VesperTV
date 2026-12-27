@@ -53,11 +53,13 @@ def run(db, schedule=False, window=False):
     if upgrading:
         from schedule_upgrade import upgrade
         upgrade(secret, password)
+        from django.core.management import call_command
+        call_command("migrate", interactive=False, verbosity=0)
     else:
         accounts.create(secret, password)
     reader = User.objects.get(username="reader")
     watch = Permission.objects.get(content_type__app_label="cms", codename="watch")
-    form = dict(series=1, season=1, number=1, title="المفتاح", release_0="",
+    form = dict(**PATTERN, series=1, season=1, number=1, title="المفتاح", release_0="",
                 release_1="", _save="save")
     instant = datetime(2027, 2, 9, 22, 30, tzinfo=timezone.utc)
     clock = [instant - timedelta(microseconds=1)]
@@ -106,7 +108,7 @@ def run(db, schedule=False, window=False):
                         clock[0] = instant + timedelta(microseconds=int(action == "later"))
                         probe.request("/stream/series/r27-e1.json")
                     if probe.read("/schedule.json")["slots"] != [
-                            dict(series="سر الميناء", season=1, episode=1,
+                            dict(series="عرض قادم" if action == "announce" else "سر الميناء", season=1, episode=1,
                                  utc=instant.isoformat(), available=action != "announce")]:
                         raise RuntimeError("Incorrect schedule or extra fields")
                 elif window and action == "advance":
@@ -132,7 +134,9 @@ def run(db, schedule=False, window=False):
                     titles = Series.objects.bulk_create([
                         Series(name=f"مسلسل تجريبي {n}") for n in range(2, 53)])
                     Episode.objects.bulk_create([
-                        Episode(series=title, season=1, number=1, release=now(),
+                        Episode(provenance=PATTERN["provenance"],
+                                starts=datetime(2000, 1, 1, tzinfo=timezone.utc),
+                                ends=datetime(2100, 1, 1, tzinfo=timezone.utc), series=title, season=1, number=1, release=now(),
                                 title=f"قصة {title.pk}") for title in titles])
                 elif action == "hideLast":
                     from cms.models import Audit, Episode

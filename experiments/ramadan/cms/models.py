@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.db.models.functions import Greatest
 from django.utils.timezone import now
 from django.core.validators import MinValueValidator
 
@@ -14,50 +15,10 @@ class Series(models.Model):
         permissions = [("watch", "Read the published Media Hub catalog")]
 
 
-class Episode(models.Model):
-    series = models.ForeignKey(Series, on_delete=models.PROTECT, verbose_name="المسلسل")
-    season = models.PositiveIntegerField("الموسم", validators=[MinValueValidator(1)])
-    number = models.PositiveIntegerField("الحلقة", validators=[MinValueValidator(1)])
-    title = models.CharField("العنوان", max_length=120)
-    release = models.DateTimeField("موعد النشر UTC", null=True, blank=True,
-                                   help_text="اتركه فارغًا للمسودة أو لإلغاء النشر")
-
-    announce = models.BooleanField(
-        "أعلن اسم المسلسل ورقم الموسم والحلقة وموعدها للقرّاء", default=False)
-
-    def save(self, *args, **kwargs):
-        if self.release is None:
-            self.announce = False
-        super().save(*args, **kwargs)
-
-    @classmethod
-    def schedule(cls):
-        instant = now()
-        rows = cls.objects.filter(announce=True, release__isnull=False).select_related("series")
-        upcoming = rows.filter(release__gt=instant).order_by("release", "pk")[:10]
-        recent = rows.filter(release__lte=instant).order_by("-release", "pk")[:10]
-        return [dict(series=e.series.name, season=e.season, episode=e.number,
-                     utc=e.release.isoformat(), available=e.release <= instant)
-                for e in [*upcoming, *recent]]
-
+class SyntheticWindow(models.Model):
     class Meta:
-        verbose_name = "حلقة"
-        verbose_name_plural = "حلقات"
-        unique_together = ("series", "season", "number")
+        abstract = True
 
-    @classmethod
-    def visible(cls):
-        return cls.objects.filter(release__lte=now()).order_by("season", "number")
-
-
-class Audit(models.Model):
-    at = models.DateTimeField(auto_now_add=True)
-    actor = models.PositiveIntegerField(null=True)
-    action = models.CharField(max_length=32)
-    target = models.PositiveIntegerField(null=True)
-
-
-class LiveChannel(models.Model):
     GENERATED = "r27-testsrc-v1"
     provenance = models.CharField("منشأ المادة", max_length=24, blank=True,
         choices=[(GENERATED, "نمط اختبار صامت مولّد محليًا بواسطة المشروع")])
@@ -70,12 +31,6 @@ class LiveChannel(models.Model):
             raise ValidationError("يتطلب النشر توثيق المنشأ وتحديد بداية الإتاحة ونهايتها.")
         if self.starts and self.ends and self.ends <= self.starts:
             raise ValidationError("يجب أن تسبق بداية الإتاحة نهايتها.")
-
-    @classmethod
-    def visible(cls):
-        instant = now()
-        return cls.objects.filter(published=True, provenance=cls.GENERATED,
-                                  starts__lte=instant, ends__gt=instant)
 
     def availability(self):
         if self.provenance != self.GENERATED:
@@ -90,6 +45,84 @@ class LiveChannel(models.Model):
         return "متاحة" if self.published else "مسودة"
 
     availability.short_description = "الإتاحة"
+
+class Episode(SyntheticWindow):
+    @property
+    def published(self):
+        return self.release is not None
+
+    def clean(self):
+        super().clean()
+        if self.release and self.ends and self.release >= self.ends:
+            raise ValidationError("يجب أن يسبق موعد النشر نهاية الإتاحة.")
+
+    def availability(self):
+        if self.release and self.ends and self.release >= self.ends:
+            return "النشر خارج فترة الإتاحة"
+        status = super().availability()
+        if status == "متاحة" and self.release > now():
+            return "مجدولة"
+        return status
+
+    availability.short_description = "الإتاحة"
+
+    series = models.ForeignKey(Series, on_delete=models.PROTECT, verbose_name="المسلسل")
+    season = models.PositiveIntegerField("الموسم", validators=[MinValueValidator(1)])
+    number = models.PositiveIntegerField("الحلقة", validators=[MinValueValidator(1)])
+    title = models.CharField("العنوان", max_length=120)
+    release = models.DateTimeField("موعد النشر UTC", null=True, blank=True,
+                                   help_text="اتركه فارغًا للمسودة أو لإلغاء النشر")
+
+    announce = models.BooleanField(
+        "أعلن رقم الموسم والحلقة وموعد الإتاحة دون اسم المسلسل حتى يتاح", default=False)
+
+    def save(self, *args, **kwargs):
+        if self.release is None:
+            self.announce = False
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def schedule(cls):
+        instant = now()
+        rows = cls._eligible(instant).filter(announce=True).select_related("series")
+        upcoming = rows.filter(due__gt=instant).order_by("due", "pk")[:10]
+        recent = rows.filter(due__lte=instant).order_by("-due", "pk")[:10]
+        return [dict(series=e.series.name if e.due <= instant else "عرض قادم",
+                     season=e.season, episode=e.number,
+                     utc=e.due.isoformat(), available=e.due <= instant)
+                for e in [*upcoming, *recent]]
+
+    @classmethod
+    def _eligible(cls, instant):
+        return cls.objects.filter(
+            provenance=cls.GENERATED, starts__isnull=False, release__isnull=False,
+            ends__gt=instant, starts__lt=models.F("ends"), release__lt=models.F("ends"),
+        ).annotate(due=Greatest("release", "starts"))
+
+    class Meta:
+        verbose_name = "حلقة"
+        verbose_name_plural = "حلقات"
+        unique_together = ("series", "season", "number")
+
+    @classmethod
+    def visible(cls):
+        instant = now()
+        return cls._eligible(instant).filter(due__lte=instant).order_by("season", "number")
+
+
+class Audit(models.Model):
+    at = models.DateTimeField(auto_now_add=True)
+    actor = models.PositiveIntegerField(null=True)
+    action = models.CharField(max_length=32)
+    target = models.PositiveIntegerField(null=True)
+
+
+class LiveChannel(SyntheticWindow):
+    @classmethod
+    def visible(cls):
+        instant = now()
+        return cls.objects.filter(published=True, provenance=cls.GENERATED,
+                                  starts__lte=instant, ends__gt=instant)
 
     name = models.CharField("اسم القناة", max_length=120)
     group = models.CharField("المجموعة", max_length=80)

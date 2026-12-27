@@ -12,7 +12,7 @@ from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request
 
-from acceptance import Browser, CAT, EDIT, META, STREAM, server
+from acceptance import PATTERN, Browser, CAT, EDIT, META, STREAM, server
 
 MEDIA = "/media/r27-e1.mp4"
 
@@ -89,7 +89,7 @@ class Ranges(unittest.TestCase):
             accounts.create(*passwords)
             viewer = accounts.User.objects.get(username="reader")
             watch = viewer.user_permissions.get(codename="watch")
-            form = dict(series=1, season=1, number=1, title="المفتاح",
+            form = dict(**PATTERN, series=1, season=1, number=1, title="المفتاح",
                         release_0="", release_1="", _save="save")
             published = dict(form, release_0="2000-01-01", release_1="18:00:00")
             with patch.dict(os.environ, R27_VIDEO="1", R27_LARGE_CLIP="1"), server(db) as base:
