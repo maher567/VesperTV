@@ -20,7 +20,22 @@ EDIT = "/admin/desk/series/1/art/"
 READ = "/art/r27-s1/"
 
 
-class Artwork(unittest.TestCase):
+class UploadChecks:
+    def post(self, actor, slot, body, status, **extra):
+        name, mime, _, _ = SAMPLES[slot]
+        csrf = next(c.value for c in actor.jar if c.name == "r27csrf")
+        headers = {"X-CSRFToken": csrf, "Content-Type": mime, "X-Art-Slot": slot,
+                   "X-Art-Source": SOURCE, "X-Art-License": LICENSE, "X-Art-Name": name}
+        req = Request(actor.base + EDIT, data=body, headers={**headers, **extra})
+        try:
+            reply = actor.http.open(req, timeout=8)
+        except HTTPError as error:
+            reply = error
+        with reply:
+            self.assertEqual(reply.code, status)
+
+
+class Artwork(UploadChecks, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         root = cls.enterClassContext(tempfile.TemporaryDirectory())
@@ -35,19 +50,6 @@ class Artwork(unittest.TestCase):
         cls.editor = Browser(cls.base).login("editor", keys[0])
         cls.reader = Browser(cls.base).login("reader", keys[1])
         cls.editor.request("/admin/cms/series/add/", 302, name="المنارة", _save="save")
-
-    def post(self, actor, slot, body, status, **extra):
-        name, mime, _, _ = SAMPLES[slot]
-        csrf = next(c.value for c in actor.jar if c.name == "r27csrf")
-        headers = {"X-CSRFToken": csrf, "Content-Type": mime, "X-Art-Slot": slot,
-                   "X-Art-Source": SOURCE, "X-Art-License": LICENSE, "X-Art-Name": name}
-        req = Request(self.base + EDIT, data=body, headers={**headers, **extra})
-        try:
-            reply = actor.http.open(req, timeout=8)
-        except HTTPError as error:
-            reply = error
-        with reply:
-            self.assertEqual(reply.code, status)
 
     def test_rejections(self):
         from cms.models import SeriesArt

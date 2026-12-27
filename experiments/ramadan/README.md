@@ -362,3 +362,19 @@ The harness migrates a fresh disposable database through 0004. Set TMPDIR
 to a private writable location for cluster data. Its Unix socket remains
 in the restricted /tmp directory. Set PREVIEW_DIR to an existing private
 directory for optional wide and phone PNG captures.
+
+### Populated artwork migration and recovery
+
+Run `python3 -B art_upgrade.py -v` as an unprivileged user with the
+PostgreSQL 17 test prerequisites, pg_dump, pg_restore and Pillow above.
+Use a private TMPDIR with room for a disposable cluster and dump. The
+socket stays under /tmp with peer authentication and no TCP listener.
+The test uses local admin forms to populate 0003 before applying 0004.
+It compares content, role flags, direct permissions and audit records,
+then uploads both generated samples through the editor endpoint.
+It restores a custom-format dump to a second database in the same
+cluster and compares stored image digests with authenticated HTTP
+responses. A restarted server has a fresh session secret. The test
+checks refusal of the previous cookie and withdrawal in the restored
+database without modifying the original. This does not simulate moving
+a production database or retaining signing secrets across hosts.
