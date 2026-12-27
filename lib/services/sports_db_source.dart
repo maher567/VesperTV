@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kDebugMode, visibleForTesting;
 import 'package:http/http.dart' as http;
 
 import '../models/sports.dart';
@@ -34,48 +35,17 @@ class SportsDbSource {
   static Uri footballClipsUrl(String date) =>
       Uri.parse('$_base/eventshighlights.php?d=$date&s=Soccer');
 
-  static const _burst = 6;
-  static const _refill = Duration(seconds: 4);
-  static double _tokens = _burst.toDouble();
-  static DateTime _tokensAt = DateTime.now();
-  static DateTime? _blockedUntil;
-  static Future<void> _queue = Future.value();
+  static final _shared = _SportsBucket(DateTime.now);
+  static final _testKey = Object();
 
-  /// GET through the rate-limit bucket. While TheSportsDB says to wait
-  /// (`Retry-After`), fails at once so callers keep their cached data.
-  static Future<http.Response> get(http.Client client, Uri url) {
-    final turn = _queue.then((_) => _takeToken());
-    _queue = turn.catchError((_) {});
-    return turn.then((_) async {
-      final response =
-          await client.get(url).timeout(const Duration(seconds: 15));
-      if (response.statusCode == 429) {
-        final wait = int.tryParse(response.headers['retry-after'] ?? '') ?? 60;
-        _blockedUntil = DateTime.now().add(Duration(seconds: wait));
-        _tokens = 0;
-      }
-      return response;
-    });
-  }
+  /// A private bucket for a synthetic client and clock, never a global reset.
+  @visibleForTesting
+  static T withTestQueue<T>(DateTime Function() now, T Function() body) =>
+      runZoned(body, zoneValues: {_testKey: _SportsBucket(now)});
 
-  static Future<void> _takeToken() async {
-    final blocked = _blockedUntil;
-    if (blocked != null && DateTime.now().isBefore(blocked)) {
-      throw Exception('TheSportsDB rate limit, retry after $blocked');
-    }
-    final now = DateTime.now();
-    _tokens = (_tokens +
-            now.difference(_tokensAt).inMilliseconds / _refill.inMilliseconds)
-        .clamp(0, _burst.toDouble());
-    _tokensAt = now;
-    if (_tokens < 1) {
-      final wait = _refill * (1 - _tokens);
-      await Future<void>.delayed(wait);
-      _tokens = 1;
-      _tokensAt = DateTime.now();
-    }
-    _tokens -= 1;
-  }
+  static Future<http.Response> get(http.Client client, Uri url) =>
+      (kDebugMode ? (Zone.current[_testKey] as _SportsBucket?) ?? _shared : _shared)
+          .get(client, url);
 
   static Uri footballDay(int id, DateTime utcDate) =>
       Uri.parse('$_base/eventsday.php?d=${_date(utcDate)}&l=$id');
@@ -458,4 +428,58 @@ SportsStandings parseSportsDbTable((String, SportsLeague) args) {
         ),
     ],
   );
+}
+
+class _SportsBucket {
+  _SportsBucket(this._now) : _tokensAt = _now();
+  final DateTime Function() _now;
+
+  static const _burst = 6;
+  static const _refill = Duration(seconds: 4);
+  double _tokens = _burst.toDouble();
+  DateTime _tokensAt;
+  DateTime? _blockedUntil;
+  Future<void> _queue = Future.value();
+
+  /// GET through the rate-limit bucket. While TheSportsDB says to wait
+  /// (`Retry-After`), fails at once so callers keep their cached data.
+  Future<http.Response> get(http.Client client, Uri url) {
+    final turn = _queue.then((_) => _takeToken());
+    _queue = turn.catchError((_) {});
+    return turn.then((_) async {
+      // A previous request may have returned 429 during the refill delay.
+      _checkBlock();
+      final response =
+          await client.get(url).timeout(const Duration(seconds: 15));
+      if (response.statusCode == 429) {
+        final wait = int.tryParse(response.headers['retry-after'] ?? '') ?? 60;
+        _blockedUntil = _now().add(Duration(seconds: wait));
+        _tokens = 0;
+      }
+      return response;
+    });
+  }
+
+  void _checkBlock() {
+    final blocked = _blockedUntil;
+    if (blocked != null && _now().isBefore(blocked)) {
+      throw Exception('TheSportsDB rate limit, retry after $blocked');
+    }
+  }
+
+  Future<void> _takeToken() async {
+    _checkBlock();
+    final now = _now();
+    _tokens = (_tokens +
+            now.difference(_tokensAt).inMilliseconds / _refill.inMilliseconds)
+        .clamp(0, _burst.toDouble());
+    _tokensAt = now;
+    if (_tokens < 1) {
+      final wait = _refill * (1 - _tokens);
+      await Future<void>.delayed(wait);
+      _tokens = 1;
+      _tokensAt = _now();
+    }
+    _tokens -= 1;
+  }
 }
