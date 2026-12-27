@@ -275,3 +275,22 @@ playlist leaves the Flutter MP4 source unchanged.
 
 Run `python3 -B hls_acceptance.py -v` in this directory for a disposable
 SQLite admin-to-reader test and file-only decode of the HTTP responses.
+
+### Local HLS client check
+
+In the developer reader preview, choose القنوات, enable تجربة HLS and
+select a channel. MP4 remains the default. With the HLS fixture disabled
+the selection fails closed. No player-side HTTP listener is needed.
+The pinned reader GETs the exact playlist above and each segment separately
+before playback. Only the fixed playlist and two local TS files (at most
+256 KiB each, checked for packet alignment) enter the private temporary
+directory. The isolated file controller receives no session headers or
+remote URL. Returning or failing removes the directory in a finally block.
+A process crash may leave temporary files. Revocation applies to subsequent
+HTTP requests, not bytes already staged. This bounded download does not
+test progressive playback, native local playlist support or live streaming.
+
+Run the CMS channels Flutter command above with the name filter
+`'CMS channels|CSRF enforced'` and run
+`flutter test --no-pub experiments/ramadan/channel_hls_test.dart` for
+malformed inputs. The route harness enables the server fixture itself.

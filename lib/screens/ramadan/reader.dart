@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'clip_player.dart';
 import 'channels.dart';
+import 'channel_hls.dart';
 import 'schedule.dart';
 import 'connected.dart' show ConnectedShelf;
 
@@ -214,14 +215,17 @@ class _ReaderScreenState extends State<ReaderScreen> {
                               ? PreviewChannels(
                                   client: session!,
                                   base: session!.base,
-                                  play: (id) async {
+                                  play: (id, hls) async {
                                     if (busy || opening || session == null) {
                                       return;
                                     }
                                     final current = session!;
                                     setState(() => opening = true);
                                     try {
-                                      await deliverChannel(context, current,
+                                      final deliver = hls
+                                          ? stageChannelHls
+                                          : deliverChannel;
+                                      await deliver(context, current,
                                           current.base, id, widget.open!);
                                     } finally {
                                       if (mounted) {

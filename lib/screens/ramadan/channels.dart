@@ -41,7 +41,7 @@ class PreviewChannels extends StatefulWidget {
       required this.play});
   final http.Client client;
   final Uri base;
-  final Future<void> Function(String) play;
+  final Future<void> Function(String, bool) play;
   @override
   State<PreviewChannels> createState() => _PreviewChannelsState();
 }
@@ -50,6 +50,7 @@ class _PreviewChannelsState extends State<PreviewChannels> {
   late Future<List<_Channel>> listing = load();
   String? group;
   bool unavailable = false;
+  bool hls = false;
 
   Future<List<_Channel>> load() async {
     final data = await _read(
@@ -79,7 +80,7 @@ class _PreviewChannelsState extends State<PreviewChannels> {
 
   Future<void> choose(String id, FocusNode node) async {
     try {
-      await widget.play(id);
+      await widget.play(id, hls);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && node.context != null && node.canRequestFocus) {
           node.requestFocus();
@@ -114,6 +115,10 @@ class _PreviewChannelsState extends State<PreviewChannels> {
               else if (rows.isEmpty)
                 const Text('لا توجد قنوات منشورة'),
               Wrap(spacing: 10, children: [
+                FilterChip(
+                    label: const Text('تجربة HLS'),
+                    selected: hls,
+                    onSelected: (v) => setState(() => hls = v)),
                 TextButton.icon(
                     autofocus: rows.isEmpty,
                     onPressed: refresh,

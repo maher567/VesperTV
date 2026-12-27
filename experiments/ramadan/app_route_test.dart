@@ -48,6 +48,7 @@ void main() {
       if (Platform.environment['R27_TEST_POSTGRES'] == '1') '--postgres'
     ], environment: {
       'R27_VIDEO': '1',
+      'R27_HLS': '1',
       'R27_LARGE_CLIP': '1',
     });
     server.stderr.transform(utf8.decoder).listen(stderr.write);
@@ -127,6 +128,7 @@ void main() {
   Future<void> journey(WidgetTester t,
       {bool pages = false,
       bool schedule = false,
+      bool hls = false,
       bool channels = false}) async {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(1280, 720);
@@ -196,9 +198,12 @@ void main() {
                           files.add(file);
                           valid = file.isAbsolute &&
                               file.parent.parent.path == temp.path &&
-                              file.lengthSync() > 1024 * 1024 &&
-                              String.fromCharCodes(header(file), 4, 8) ==
-                                  'ftyp';
+                              (hls
+                                  ? validPlaylist(file)
+                                  : file.lengthSync() > 1024 * 1024 &&
+                                      String.fromCharCodes(
+                                              header(file), 4, 8) ==
+                                          'ftyp');
                           return _Clip(file, false);
                         })),
                     child: const Text('معاينة'))))));
@@ -252,6 +257,10 @@ void main() {
       expect(first, findsNothing);
       await t.tap(find.widgetWithText(ChoiceChip, 'الكل'));
       await settle();
+      if (hls) {
+        await t.tap(find.text('تجربة HLS'));
+        await settle();
+      }
       await t.tap(second);
       await checkPlayer();
       expect(
@@ -461,6 +470,8 @@ void main() {
         (t) => journey(t, schedule: true));
     return;
   }
+  testWidgets('CMS channels HLS local playlist and revocation',
+      (t) => journey(t, channels: true, hls: true));
   testWidgets('CMS channels select, withdraw and revoke through reader route',
       (t) => journey(t, channels: true));
   testWidgets('CMS video from episode button to isolated Android boundary',
@@ -476,6 +487,25 @@ class _Platform extends VideoPlayerPlatform {
   Widget buildView(int id) => const SizedBox();
   @override
   Future<void> dispose(int id) async {}
+}
+
+bool validPlaylist(File file) {
+  if (!file.path.endsWith('/index.m3u8') ||
+      file.parent.listSync().length != 3) {
+    return false;
+  }
+  final lines = file.readAsLinesSync();
+  if (lines.any((line) => line.contains('URI') || line.contains('://')) ||
+      lines.where((s) => !s.startsWith('#')).join(',') != '0.ts,1.ts') {
+    return false;
+  }
+  for (final name in ['0.ts', '1.ts']) {
+    final bytes = File.fromUri(file.parent.uri.resolve(name)).readAsBytesSync();
+    if (bytes.length < 188 || bytes.first != 0x47 || bytes.length % 188 != 0) {
+      return false;
+    }
+  }
+  return true;
 }
 
 List<int> header(File file) {
