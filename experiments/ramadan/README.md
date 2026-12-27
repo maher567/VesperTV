@@ -121,3 +121,30 @@ Verified locally with PostgreSQL/libpq 17.12 (PostgreSQL License),
 Django 5.2.20 (BSD-3-Clause), Psycopg 3.3.11 (LGPL-3.0-only, pure Python
 with system libpq) and typing_extensions 4.16.0 (PSF-2.0).
 Packages are installed separately. No third-party binaries are bundled.
+
+## Flutter route with the disposable PostgreSQL backend
+
+Use the PostgreSQL prerequisites above plus FFmpeg/libx264 and the existing
+Flutter setup. From the project root with the virtual environment first on
+PATH, run the same Android preview route in the widget harness.
+
+```sh
+R27_TEST_POSTGRES=1 flutter test --no-pub -j 1 -r expanded \
+  --dart-define=VESPER_ALPHA=true --dart-define=VESPER_LOCAL_CMS=true \
+  experiments/ramadan/app_route_test.dart --name 'CMS second page|CSRF enforced'
+```
+
+Omit R27_TEST_POSTGRES to keep the default SQLite fixture. This switch
+belongs only to the test runner. It never supplies a database URL to Flutter.
+Each test creates its own private cluster and migrates r27_test. Before
+announcing its loopback port, the Django process checks the connected
+database, limited role, PostgreSQL 17 version and Unix socket via SQL.
+The diagnostic prints only the numeric version and fixed status labels.
+
+The page scenario seeds the bulk rows locally. The reader selects title 52
+and requests its synthetic clip. The editor withdraws that episode through
+Django admin. The scenario checks the audit action and HTTP 404 for both
+the stream descriptor and MP4 through an authenticated reader, then checks
+the stale card, refresh and reader permission loss in Flutter. The player
+uses a fake controller with real temporary bytes. No device rendering,
+production database or revocation of already buffered media is exercised.

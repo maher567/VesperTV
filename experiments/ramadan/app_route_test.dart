@@ -41,9 +41,13 @@ void main() {
   late int port;
 
   setUp(() async {
-    server = await Process.start(
-        'python3', ['-B', 'experiments/ramadan/reader_scenario.py'],
-        environment: {'R27_VIDEO': '1'});
+    server = await Process.start('python3', [
+      '-B',
+      'experiments/ramadan/reader_scenario.py',
+      if (Platform.environment['R27_TEST_POSTGRES'] == '1') '--postgres'
+    ], environment: {
+      'R27_VIDEO': '1'
+    });
     server.stderr.transform(utf8.decoder).listen(stderr.write);
     lines = StreamIterator(
         server.stdout.transform(utf8.decoder).transform(const LineSplitter()));
@@ -152,8 +156,11 @@ void main() {
       await settle();
     }
 
-    Future<void> play() async {
-      await t.tap(find.textContaining('المفتاح'));
+    Future<void> play([String title = 'المفتاح']) async {
+      final card = find.textContaining(title);
+      await t.ensureVisible(card);
+      await settle();
+      await t.tap(card);
       await settle();
       await t.tap(find.text('تشغيل داخل التطبيق'));
       await t.pump();
@@ -206,6 +213,26 @@ void main() {
       await finish();
     }
 
+    Future<void> checkPlayer() async {
+      for (var i = 0;
+          i < 150 && find.byType(VideoPlayerHdr).evaluate().isEmpty;
+          i++) {
+        await t.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await t.pump(const Duration(milliseconds: 50));
+      }
+      await settle();
+      expect(find.byType(VideoPlayerHdr), findsOneWidget);
+      expect(valid, isTrue);
+      expect(files.single.existsSync(), isTrue);
+      await t.pageBack();
+      // Advance the reverse transition before waiting for route.completed.
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 500));
+      await finish();
+      expect(temp.listSync(), isEmpty);
+    }
+
     await phase('publish');
     if (pages) {
       await phase('pages');
@@ -232,7 +259,13 @@ void main() {
       expect(find.text('قصة 51'), findsNothing);
       expect(find.text('قصة 52'), findsOneWidget);
       expect(find.text('المفتاح'), findsNothing);
+      await play('قصة 52');
+      await checkPlayer();
       await phase('hideLast');
+      await play('قصة 52');
+      await finish();
+      expect(find.textContaining('تعذّر تشغيل الحلقة'), findsOneWidget);
+      expect(files, hasLength(1));
       await tapVisible(find.text('تحديث'));
       expect(last, findsNothing);
       expect(find.text('قصة 52'), findsNothing);
@@ -244,7 +277,7 @@ void main() {
       await tapVisible(more);
       expect(find.text('انتهت الجلسة أو سُحبت الصلاحية'), findsOneWidget);
       expect(find.byKey(const ValueKey('r27-s1')), findsNothing);
-      expect(files, isEmpty);
+      expect(files, hasLength(1));
       return;
     }
     await phase('expand');
@@ -299,23 +332,7 @@ void main() {
     t.view.physicalSize = const Size(1280, 720);
     await settle();
     await play();
-    for (var i = 0;
-        i < 150 && find.byType(VideoPlayerHdr).evaluate().isEmpty;
-        i++) {
-      await t.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 20)));
-      await t.pump(const Duration(milliseconds: 50));
-    }
-    await settle();
-    expect(find.byType(VideoPlayerHdr), findsOneWidget);
-    expect(valid, isTrue);
-    expect(files.single.existsSync(), isTrue);
-    await t.pageBack();
-    // Advance the reverse transition before waiting for route.completed.
-    await t.pump();
-    await t.pump(const Duration(milliseconds: 500));
-    await finish();
-    expect(temp.listSync(), isEmpty);
+    await checkPlayer();
     expect(
         Focus.of(t.element(find.byKey(const ValueKey('r27-e1'))))
             .hasPrimaryFocus,

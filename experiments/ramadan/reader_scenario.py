@@ -18,7 +18,8 @@ def run(db):
     from django.db import connections
 
     secret = secrets.token_urlsafe(24)
-    accounts.create(secret, input())
+    password = input()
+    accounts.create(secret, password)
     reader = User.objects.get(username="reader")
     watch = Permission.objects.get(content_type__app_label="cms", codename="watch")
     form = dict(series=1, season=1, number=1, title="المفتاح", release_0="",
@@ -49,8 +50,15 @@ def run(db):
                         Episode(series=title, season=1, number=1, release=now(),
                                 title=f"قصة {title.pk}") for title in titles])
                 elif action == "hideLast":
-                    from cms.models import Episode
-                    Episode.objects.filter(series_id=52).update(release=None)
+                    from cms.models import Audit, Episode
+                    episode = Episode.objects.get(series_id=52, number=1)
+                    editor.request(f"/admin/cms/episode/{episode.pk}/change/", 302,
+                                   **dict(form, series=52, title=episode.title))
+                    if not Audit.objects.filter(action="episode.withdraw", target=episode.pk).exists():
+                        raise RuntimeError("Missing editor withdrawal")
+                    probe = Browser(base).login("reader", password)
+                    probe.request(f"/stream/series/r27-e{episode.pk}.json", 404)
+                    probe.request(f"/media/r27-e{episode.pk}.mp4", 404)
                 elif action == "expand":
                     for name in ("ظل النخيل", "ليالي القمر"):
                         editor.request("/admin/cms/series/add/", 302, name=name, _save="save")
@@ -82,5 +90,22 @@ def run(db):
 
 if __name__ == "__main__":
     os.chdir(Path(__file__).parent)
-    with tempfile.TemporaryDirectory() as temp:
-        run(Path(temp) / "cms.sqlite3")
+    os.umask(0o077)
+    for key in list(os.environ):
+        if key.startswith(("PG", "DJANGO_")) or (key.startswith("R27_") and key != "R27_VIDEO"):
+            del os.environ[key]
+    if sys.argv[1:] == ["--postgres"]:
+        from postgres_acceptance import cluster
+        with tempfile.TemporaryDirectory(prefix="r27-pg-", dir="/tmp") as temp:
+            os.environ.update(R27_PG_SOCKET=temp, HOME=temp)
+            with cluster(Path(temp)):
+                try:
+                    run("r27_test")
+                finally:
+                    from django.db import connections
+                    connections.close_all()
+    elif len(sys.argv) == 1:
+        with tempfile.TemporaryDirectory() as temp:
+            run(Path(temp) / "cms.sqlite3")
+    else:
+        sys.exit("Use --postgres or omit for SQLite")
