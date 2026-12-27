@@ -54,3 +54,17 @@ class Audit(models.Model):
     actor = models.PositiveIntegerField(null=True)
     action = models.CharField(max_length=32)
     target = models.PositiveIntegerField(null=True)
+
+
+class LiveChannel(models.Model):
+    name = models.CharField("اسم القناة", max_length=120)
+    group = models.CharField("المجموعة", max_length=80)
+    position = models.PositiveIntegerField("ترتيب العرض", validators=[MinValueValidator(1)])
+    published = models.BooleanField("منشورة", default=False,
+                                    help_text="المصدر الوحيد مقطع اختبار صامت مولّد محليًا")
+
+    class Meta:
+        verbose_name = "قناة تجريبية"
+        verbose_name_plural = "قنوات تجريبية"
+        ordering = ("position", "id")
+        permissions = [("watch_channels", "Read published synthetic channels")]

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 from django.contrib import admin
 from django.utils import timezone
-from .models import Audit, Episode, Series
+from .models import Audit, Episode, LiveChannel, Series
 
 admin.site.site_header = "تحرير رمضان · محلي"
 
@@ -13,6 +13,8 @@ class Editorial(admin.ModelAdmin):
         if isinstance(obj, Episode) and "release" in form.changed_data:
             action = ("withdraw" if obj.release is None else
                       "schedule" if obj.release > timezone.now() else "publish")
+        if isinstance(obj, LiveChannel) and "published" in form.changed_data:
+            action = "publish" if obj.published else "withdraw"
         Audit.objects.create(actor=request.user.pk, target=obj.pk,
                              action=f"{obj._meta.model_name}.{action}")
 
@@ -33,3 +35,9 @@ class EpisodeAdmin(Editorial):
         field = super().formfield_for_foreignkey(db_field, request, **kwargs)
         field.label_from_instance = lambda series: f"{series.pk} · {series.name}"
         return field
+
+
+@admin.register(LiveChannel)
+class LiveChannelAdmin(Editorial):
+    list_display = ("id", "name", "group", "position", "published")
+    list_filter = ("published", "group")

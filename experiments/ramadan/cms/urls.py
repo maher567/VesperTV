@@ -6,7 +6,7 @@ from django.urls import path
 from django.views.decorators.cache import never_cache
 from adapter import MANIFEST, silence
 from .clip import CLIP, deliver
-from .models import Audit, Episode, Series
+from .models import Audit, Episode, LiveChannel, Series
 
 
 def show(series):
@@ -16,10 +16,24 @@ def show(series):
 @never_cache
 def hub(request, kind, pk=None, skip=0):
     user = request.user
-    head = request.method == "HEAD" and kind == "media" and CLIP is not None
+    head = request.method == "HEAD" and kind in ("media", "channel_media") and CLIP is not None
     if (request.method != "GET" and not head) or not user.has_perm("cms.watch") or user.is_staff:
         Audit.objects.create(actor=user.pk, action="denied." + kind)
         return HttpResponse(status=403) if head else JsonResponse({"error": 403}, status=403)
+    if kind in ("channels", "channel_source", "channel_media"):
+        if not user.has_perm("cms.watch_channels"):
+            Audit.objects.create(actor=user.pk, action="denied." + kind)
+            return HttpResponse(status=403)
+        visible = LiveChannel.objects.filter(published=True)
+        if kind == "channels":
+            return JsonResponse({"channels": [
+                dict(id=f"r27-c{row.pk}", name=row.name, group=row.group, position=row.position)
+                for row in visible]})
+        if CLIP is None or not visible.filter(pk=pk).exists():
+            return HttpResponse(status=404)
+        if kind == "channel_source":
+            return JsonResponse({"kind": "synthetic-mp4", "path": f"/live/v1/r27-c{pk}.mp4"})
+        return deliver(request)
     if kind == "schedule":
         return JsonResponse({"slots": Episode.schedule()})
     episodes = Episode.visible()
@@ -50,6 +64,9 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("login/", LoginView.as_view(template_name="reader.html")),
     path("logout/", LogoutView.as_view(next_page="/login/")),
+    path("live/v1/channels.json", hub, {"kind": "channels"}),
+    path("live/v1/r27-c<int:pk>/source.json", hub, {"kind": "channel_source"}),
+    path("live/v1/r27-c<int:pk>.mp4", hub, {"kind": "channel_media"}),
     path("schedule.json", hub, {"kind": "schedule"}),
     path("manifest.json", hub, {"kind": "manifest"}),
     path("catalog/series/ramadan.json", hub, {"kind": "catalog"}),
