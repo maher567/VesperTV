@@ -151,6 +151,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
   bool busy = false;
   bool signingOut = false;
   bool opening = false;
+  int shelfRevision = 0;
   bool schedule = false;
   bool channels = false;
   String error = '';
@@ -260,6 +261,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                   ? ReleaseSchedule(
                                       client: session!, base: session!.base)
                                   : ConnectedShelf(
+                                      key: ValueKey(shelfRevision),
                                       art: session!.art,
                                       port: widget.port,
                                       client: session!,
@@ -284,10 +286,12 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                               } catch (_) {
                                                 if (context.mounted &&
                                                     session == current) {
+                                                  // Discard stale metadata and artwork on denial.
+                                                  shelfRevision++;
                                                   ScaffoldMessenger.of(context)
                                                       .showSnackBar(const SnackBar(
                                                           content: Text(
-                                                              'تعذّر تشغيل الحلقة. تحقّق من الإتاحة وحدّث الفهرس.')));
+                                                              'تعذّر تشغيل الحلقة. تحقّق من الإتاحة.')));
                                                 }
                                               } finally {
                                                 if (mounted) {

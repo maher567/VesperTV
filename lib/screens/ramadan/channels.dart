@@ -81,8 +81,8 @@ class _PreviewChannelsState extends State<PreviewChannels> {
           Timer(const Duration(seconds: 2), () => updateWindow(current, name));
     } catch (_) {
       if (!mounted || current != probe) return;
-      stop();
-      setState(() => status = 'توقّف الفحص. اختر القناة مجددًا للمحاولة.');
+      // A fresh manifest or segment can fail after the channel expires.
+      refresh(probeStopped: true);
     }
   }
 
@@ -104,9 +104,10 @@ class _PreviewChannelsState extends State<PreviewChannels> {
     }).toList();
   }
 
-  void refresh({bool failed = false}) {
+  void refresh({bool failed = false, bool probeStopped = false}) {
     stop();
     setState(() {
+      if (probeStopped) status = 'توقّف الفحص. تحقّق من إتاحة القناة.';
       unavailable = failed;
       group = null;
       listing = load();

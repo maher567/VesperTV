@@ -12,14 +12,32 @@ from acceptance import PATTERN, Browser, EDIT, server
 
 
 @contextmanager
-def timed_server(clock):
+def timed_server(clock, delay=None):
     # Only the test subprocess can set the publication clock, via stdin.
     from django.core.wsgi import get_wsgi_application
     from threading import Thread
     from unittest.mock import patch
     from manage import Quiet, make_server
+    from wsgiref.simple_server import WSGIServer
+    from socketserver import ThreadingMixIn
+
+    class Concurrent(ThreadingMixIn, WSGIServer):
+        pass
+
+    django_app = get_wsgi_application()
+
+    def serve(env, start):
+        response = django_app(env, start)
+        if (delay and delay.armed.is_set() and env["PATH_INFO"] in ("/art/r27-s1/backdrop", "/art/r27-s1/cover")
+                and response.status_code == 200):
+            delay.armed.clear()
+            delay.held.set()
+            if delay.resume.wait(12):
+                delay.released.set()
+        return response
+
     with patch("cms.models.now", side_effect=lambda: clock[0]), make_server(
-            "127.0.0.1", 0, get_wsgi_application(), handler_class=Quiet) as http:
+            "127.0.0.1", 0, serve, server_class=Concurrent if delay else WSGIServer, handler_class=Quiet) as http:
         worker = Thread(target=http.serve_forever)
         worker.start()
         try:
@@ -30,15 +48,17 @@ def timed_server(clock):
 
 
 @contextmanager
-def window_server(sequence):
+def window_server(sequence, clock, delay):
     from unittest.mock import patch
-    from django.utils.timezone import now
     os.environ["R27_WINDOW"] = "1"
-    with patch("cms.hls.sequence", side_effect=lambda: sequence[0]), timed_server([now()]) as base:
+    with patch("cms.hls.sequence", side_effect=lambda: sequence[0]), timed_server(clock, delay) as base:
         yield base
 
 
-def run(db, schedule=False, window=False):
+def run(db, schedule=False, window=False, expiry=False):
+    from threading import Event
+    from types import SimpleNamespace
+    delay = SimpleNamespace(armed=Event(), held=Event(), resume=Event(), released=Event()) if expiry else None
     os.environ["R27_DB"] = str(db)
     upgrading = schedule and "R27_PG_SOCKET" in os.environ
     if not upgrading:
@@ -66,7 +86,7 @@ def run(db, schedule=False, window=False):
     sequence = [0]
     port = 0
     while True:
-        with (window_server(sequence) if window else
+        with (window_server(sequence, clock, delay) if window else
               timed_server(clock) if schedule else server(db, port)) as base:
             if not port:
                 port = int(base.split(":")[-1])
@@ -90,7 +110,20 @@ def run(db, schedule=False, window=False):
                     break
                 if action == "stop":
                     return
-                if schedule and action in ("announce", "due", "later"):
+                if expiry and action in ("lastTick", "expiry", "expired"):
+                    clock[0] = datetime(2100, 1, 1, tzinfo=timezone.utc) + timedelta(
+                        microseconds={"lastTick": -1, "expiry": 0, "expired": 1}[action])
+                elif expiry and action == "holdArt":
+                    delay.armed.set()
+                elif expiry and action == "held":
+                    if not delay.held.wait(0.05):
+                        print("pending", flush=True)
+                        continue
+                elif expiry and action == "resumeArt":
+                    delay.resume.set()
+                    if not delay.released.wait(2):
+                        raise RuntimeError("Old image response not released")
+                elif schedule and action in ("announce", "due", "later"):
                     probe = Browser(base).login("reader", password)
                     if action == "announce":
                         clock[0] = instant - timedelta(microseconds=1)
@@ -152,9 +185,9 @@ def run(db, schedule=False, window=False):
                     from cms.patterns import SOURCE, LICENSE, SAMPLES, sample
                     from urllib.request import Request
                     csrf = next(c.value for c in editor.jar if c.name == "r27csrf")
-                    for series in (1, 2, 3):
+                    for series in ((1,) if expiry else (1, 2, 3)):
                         for slot, (name, mime, *_) in SAMPLES.items():
-                            if series == 1 and slot == "backdrop":
+                            if not expiry and series == 1 and slot == "backdrop":
                                 continue  # published title with one missing image
                             req = Request(f"{base}/admin/desk/series/{series}/art/", data=sample(slot),
                                           headers={"X-CSRFToken": csrf, "Content-Type": mime,
@@ -209,6 +242,9 @@ if __name__ == "__main__":
                 finally:
                     from django.db import connections
                     connections.close_all()
+    elif sys.argv[1:] == ["--expiry"]:
+        with tempfile.TemporaryDirectory() as temp:
+            run(Path(temp) / "cms.sqlite3", schedule=True, window=True, expiry=True)
     elif sys.argv[1:] in ([], ["--schedule"], ["--window"]):
         with tempfile.TemporaryDirectory() as temp:
             run(Path(temp) / "cms.sqlite3", schedule="--schedule" in sys.argv, window="--window" in sys.argv)

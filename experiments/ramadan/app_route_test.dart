@@ -7,6 +7,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
@@ -23,6 +24,7 @@ class _LocalBinding extends AutomatedTestWidgetsFlutterBinding {
 
 void main() {
   _LocalBinding();
+  final expiry = Platform.environment['R27_TEST_EXPIRY'] == '1';
   final dir = Platform.environment['PREVIEW_DIR'];
   setUpAll(() => loadCaptureFonts(dir));
 
@@ -44,6 +46,7 @@ void main() {
     server = await Process.start('python3', [
       '-B',
       'experiments/ramadan/reader_scenario.py',
+      if (expiry) '--expiry',
       if (Platform.environment['R27_TEST_WINDOW'] == '1') '--window',
       if (Platform.environment['R27_TEST_SCHEDULE'] == '1') '--schedule',
       if (Platform.environment['R27_TEST_POSTGRES'] == '1') '--postgres'
@@ -140,10 +143,34 @@ void main() {
       {bool pages = false,
       bool schedule = false,
       bool hls = false,
+      bool staleChannel = false,
       bool channels = false}) async {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(1280, 720);
     addTearDown(t.view.reset);
+    if (expiry) {
+      // Flutter widget test under experiments/ rather than the test/ directory.
+      // ignore: invalid_use_of_visible_for_testing_member
+      SharedPreferences.setMockInitialValues(
+          {'nox_last_channel_id': 'sentinel'});
+      final prefs = await SharedPreferences.getInstance();
+      final external = <String>[];
+      for (final name in [
+        'plugins.flutter.io/url_launcher',
+        'flutter/platform_views'
+      ]) {
+        t.binding.defaultBinaryMessenger
+            .setMockMethodCallHandler(MethodChannel(name), (call) async {
+          external.add(call.method);
+          return null;
+        });
+      }
+      addTearDown(() {
+        expect(prefs.getKeys(), {'nox_last_channel_id'});
+        expect(prefs.getString('nox_last_channel_id'), 'sentinel');
+        expect(external, isEmpty);
+      });
+    }
     final files = <File>[];
     var valid = false;
     Future<void> phase(String action) async {
@@ -253,6 +280,26 @@ void main() {
       expect(temp.listSync(), isEmpty);
     }
 
+    Future<void> waitFor(Finder target) async {
+      for (var n = 0; n < 200 && target.evaluate().isEmpty; n++) {
+        await t.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await t.pump();
+      }
+      expect(target, findsOneWidget);
+    }
+
+    Future<void> reenter() async {
+      await phase('beforeLogout');
+      await t.tap(find.text('خروج'));
+      await waitFor(find.byType(TextField));
+      await phase('afterLogout');
+      await t.enterText(find.byType(TextField), password);
+      await t.tap(find.text('دخول'));
+      await finish();
+      expect(empty, findsOneWidget);
+    }
+
     if (channels) {
       await phase('channels');
       await t.tap(find.text('القنوات'));
@@ -263,6 +310,42 @@ void main() {
       expect(t.getTopLeft(first).dy, lessThan(t.getTopLeft(second).dy));
       expect(find.text('مسودة مخفية'), findsNothing);
       expect(find.text('سرية'), findsNothing);
+      if (expiry) {
+        await phase('lastTick');
+        await t.tap(second);
+        await checkPlayer();
+        if (staleChannel) {
+          await phase('expiry');
+          await t.tap(first);
+          await finish();
+          expect(find.textContaining('تعذّر تشغيل القناة'), findsOneWidget);
+          expect(first, findsNothing);
+          expect(second, findsNothing);
+          expect(find.byType(VideoPlayerHdr), findsNothing);
+          expect(files, hasLength(1));
+          expect(temp.listSync(), isEmpty);
+          return;
+        }
+        await t.tap(find.textContaining('بث متجدد تجريبي'));
+        await settle();
+        await t.tap(first);
+        await waitFor(find.textContaining('قمر · وصل المقطع 2'));
+        await phase('expiry');
+        await t.pump(const Duration(seconds: 2));
+        await waitFor(find.textContaining('توقّف الفحص'));
+        await finish();
+        expect(first, findsNothing);
+        expect(second, findsNothing);
+        expect(find.textContaining('وصل المقطع'), findsNothing);
+        await phase('expired');
+        await reenter();
+        await t.tap(find.text('القنوات'));
+        await finish();
+        expect(find.text('لا توجد قنوات منشورة'), findsOneWidget);
+        expect(files, hasLength(1));
+        expect(temp.listSync(), isEmpty);
+        return;
+      }
       if (Platform.environment['R27_TEST_WINDOW'] == '1') {
         Future<void> waitText(String text) async {
           final target = find.textContaining(text);
@@ -349,6 +432,64 @@ void main() {
       expect(second, findsNothing);
       expect(find.text('انتهت الجلسة أو سُحبت الصلاحية'), findsOneWidget);
       expect(temp.listSync(), isEmpty);
+      return;
+    }
+    if (expiry) {
+      await phase('announce');
+      await t.tap(find.text('جدول العرض'));
+      await finish();
+      expect(find.textContaining('عرض قادم'), findsOneWidget);
+      expect(find.textContaining('سر الميناء'), findsNothing);
+      expect(find.textContaining('المفتاح'), findsNothing);
+      expect(files, isEmpty);
+      await phase('due');
+      await phase('art');
+      await phase('lastTick');
+      await t.tap(find.text('العودة للفهرس'));
+      await finish();
+      final cover = find.byKey(const ValueKey('art-r27-s1-true'));
+      final backdrop = find.byKey(const ValueKey('art-r27-s1-false'));
+      await waitFor(cover);
+      await waitFor(backdrop);
+      await play();
+      await checkPlayer();
+      await t.tap(find.text('جدول العرض'));
+      await finish();
+      await phase('holdArt');
+      await t.tap(find.text('العودة للفهرس'));
+      await finish();
+      expect(find.text('المفتاح'), findsOneWidget);
+      var held = false;
+      for (var i = 0; i < 50 && !held; i++) {
+        await t.pump(const Duration(milliseconds: 20));
+        held = await t.runAsync(() async {
+              server.stdin.writeln('held');
+              await server.stdin.flush();
+              return (await next()) == 'held';
+            }) ??
+            false;
+      }
+      expect(held, isTrue);
+      await phase('expiry');
+      await play();
+      await finish();
+      expect(find.textContaining('تعذّر تشغيل الحلقة'), findsOneWidget);
+      expect(find.byType(VideoPlayerHdr), findsNothing);
+      expect(files, hasLength(1));
+      expect(empty, findsOneWidget);
+      await phase('expired');
+      await reenter();
+      await phase('resumeArt');
+      await t.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await finish();
+      expect(empty, findsOneWidget);
+      expect(find.byKey(const ValueKey('r27-s1')), findsNothing);
+      expect(find.textContaining('المفتاح'), findsNothing);
+      expect(cover, findsNothing);
+      expect(backdrop, findsNothing);
+      expect(temp.listSync(), isEmpty);
+      expect(files, hasLength(1));
       return;
     }
     if (schedule) {
@@ -570,6 +711,14 @@ void main() {
     expect(find.text('الحلقة ١ · المفتاح'), findsOneWidget);
   }
 
+  if (expiry) {
+    testWidgets('CMS expiry episode and late art', (t) => journey(t));
+    testWidgets('CMS expiry stale channel selection',
+        (t) => journey(t, channels: true, staleChannel: true));
+    testWidgets(
+        'CMS expiry rolling channel', (t) => journey(t, channels: true));
+    return;
+  }
   if (Platform.environment['R27_TEST_WINDOW'] == '1') {
     testWidgets('CMS rolling channel probe', (t) => journey(t, channels: true));
     return;

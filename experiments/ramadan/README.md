@@ -459,3 +459,22 @@ Run from the repository root with the existing local test prerequisites:
 The first command drives the Django sequence directly in the disposable
 SQLite test server. The second covers the existing MP4 and fixed HLS
 routes, redirect isolation and malformed or overlapping client requests.
+
+### Flutter reader expiry checks
+
+From the repository root with the local CMS Python environment active:
+
+    R27_TEST_EXPIRY=1 flutter test --no-pub -j 1 --dart-define=VESPER_ALPHA=true --dart-define=VESPER_LOCAL_CMS=true experiments/ramadan/app_route_test.dart --name 'CMS expiry'
+
+Use this flag alone. The three widget tests use the developer preview route,
+a disposable SQLite database and loopback Django HTTP. Only the fixture
+accepts clock commands over stdin. It checks the last eligible microsecond,
+the exclusive end and a fresh session one microsecond later. One authorized
+art response is held while the old session closes. The fixture releases it
+after login and checks that neither the image nor its shelf reappears.
+
+The player boundary uses a test controller. The rolling mode checks receipt
+of segments only. The checks cover stale selections, unchanged mock
+preferences and the monitored platform channels, not native rendering,
+device storage or revocation of previously delivered data. Explicit refresh
+or a new request is required to observe expiry on an idle screen.
