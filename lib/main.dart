@@ -199,7 +199,13 @@ void sportsPhoneGoalMain() => sportsGoalBackgroundMain();
 
 // AppLog keeps print/errors for Settings > Send log; the binding must be
 // initialized inside its zone (same zone as runApp).
-Future<void> main() => AppLog.capture(_main, setup: _launchSetup);
+Future<void> main() async {
+  if (kOfflineP2 && previewEnabled) {
+    runApp(const OfflinePreviewApp());
+    return;
+  }
+  await AppLog.capture(_main, setup: _launchSetup);
+}
 
 /// Before anything opens a file: Settings > Help > Reset VesperTV's erase
 /// (computers, iPhone, Apple TV; services/app_reset.dart), then on Apple TV

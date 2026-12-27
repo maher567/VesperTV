@@ -9,11 +9,16 @@ import 'package:nox_iptv/services/archive_api_service.dart';
 
 class ConnectedShelf extends StatefulWidget {
   const ConnectedShelf(
-      {super.key, required this.port, required this.client, this.play});
+      {super.key,
+      required this.port,
+      required this.client,
+      this.play,
+      this.clipLabel = 'فيديو اختبار صامت · ٤ ثوانٍ'});
   final Future<void> Function(ArchiveApiService, ArchiveVideo)? play;
   // Borrowed from ReaderScreen, which also owns the schedule session.
   final http.Client client;
   final int port;
+  final String clipLabel;
   @override
   State<ConnectedShelf> createState() => _ConnectedShelfState();
 }
@@ -311,7 +316,7 @@ class _ConnectedShelfState extends State<ConnectedShelf> {
                 key: const Key('episode-details'),
                 title: Text(v.title),
                 content: play != null
-                    ? const Text('فيديو اختبار صامت · ٤ ثوانٍ')
+                    ? Text(widget.clipLabel)
                     : const Text(
                         'معاينة بيانات الحلقة فقط. لا يتوفر تشغيل فيديو.'),
                 actions: [

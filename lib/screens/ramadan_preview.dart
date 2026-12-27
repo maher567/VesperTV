@@ -11,11 +11,35 @@ import '../services/desktop_stream_setup.dart';
 import '../utils/desktop_platform.dart';
 import '../utils/alpha_build.dart';
 import 'ramadan/reader.dart';
+import 'ramadan/offline.dart';
 import 'preview_scene.dart';
 
 bool get previewEnabled => kAlphaBuild && kAndroidDebugBuild;
 bool get cmsPreviewEnabled =>
-    previewEnabled && const bool.fromEnvironment('VESPER_LOCAL_CMS');
+    previewEnabled &&
+    !kOfflineP2 &&
+    const bool.fromEnvironment('VESPER_LOCAL_CMS');
+
+// Separate debug launcher. Never boot storage, updater, sync or account flows.
+class OfflinePreviewApp extends StatelessWidget {
+  const OfflinePreviewApp({super.key, this.controllerForTest});
+  final VideoPlayerHdrController Function(File)? controllerForTest;
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData.dark().copyWith(
+            textTheme: ThemeData.dark().textTheme.apply(
+                fontFamily: controllerForTest == null ? null : 'Arabic',
+                fontFamilyFallback:
+                    controllerForTest == null ? null : const ['Latin'])),
+        builder: (_, child) =>
+            Directionality(textDirection: TextDirection.rtl, child: child!),
+        onGenerateInitialRoutes: (_) =>
+            [previewRoute(controllerForTest: controllerForTest)],
+        onGenerateRoute: (_) => null,
+      );
+}
 
 MaterialPageRoute<void> previewRoute(
     {int port = 8765,
@@ -69,7 +93,11 @@ class _RamadanPreviewState extends State<RamadanPreview> {
   }
 
   @override
-  Widget build(BuildContext context) => Directionality(
+  Widget build(BuildContext context) => kOfflineP2 && previewEnabled
+      ? OfflineShelf(play: play, busy: busy)
+      : _original(context);
+
+  Widget _original(BuildContext context) => Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
         backgroundColor: const Color(0xff080b14),

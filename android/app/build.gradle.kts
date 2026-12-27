@@ -1,3 +1,4 @@
+import java.util.Base64
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -44,6 +45,16 @@ if (hasReleaseKeystore) {
 //   flutter build apk --release --android-project-arg=vesperAlpha=true --dart-define=VESPER_ALPHA=true
 // Without the switch nothing changes.
 val vesperAlpha = (project.findProperty("vesperAlpha") as String?) == "true"
+
+val vesperP2 = project.findProperty("vesperP2") == "true"
+val dartFlags = (project.findProperty("dart-defines") as? String).orEmpty()
+    .split(",").map { String(Base64.getDecoder().decode(it)) }
+require(vesperP2 == ("VESPER_P2=true" in dartFlags))
+if (vesperP2) {
+    require(vesperAlpha && "VESPER_ALPHA=true" in dartFlags && "VESPER_LOCAL_CMS=true" !in dartFlags)
+    require(rootProject.file("../assets/preview/harbor.mp4").length() > 0)
+    androidComponents.beforeVariants { if (it.buildType != "debug") it.enable = false }
+}
 
 android {
     namespace = "com.nox.nox_iptv"
@@ -102,6 +113,10 @@ android {
     // license notices (assets/usenet-licenses). Extracted on install: it is started, not loaded.
     sourceSets {
         getByName("main") {
+            if (vesperP2) {
+                manifest.srcFile("src/p2/AndroidManifest.xml")
+                return@getByName
+            }
             jniLibs.srcDir(layout.buildDirectory.dir("generated/usenet/jniLibs").get().asFile)
             // WireGuard engine (WireGuardEngine.kt): built by buildWireGuardEngine below, and the
             // licenses of what it links (assets/wireguard-licenses).
@@ -127,10 +142,10 @@ android {
             // stripped assertions) be used to chase a hard-to-diagnose
             // crash on a real device without disturbing the stable app or
             // its data.
-            applicationIdSuffix = ".debug"
-            manifestPlaceholders["debugLabel"] = if (vesperAlpha) "VesperTV معاينة P1" else "Maher Stream Pro Debug"
-            manifestPlaceholders["linkScheme"] = if (vesperAlpha) "maherstream-alpha-debug" else "maherstream-debug"
-            val debugId = if (vesperAlpha) "io.github.maher567.streampro.alpha.debug" else "io.github.maher567.streampro.debug"
+            applicationIdSuffix = if (vesperP2) ".p2.debug" else ".debug"
+            manifestPlaceholders["debugLabel"] = if (vesperP2) "VesperTV معاينة رمضان P2" else if (vesperAlpha) "VesperTV معاينة P1" else "Maher Stream Pro Debug"
+            manifestPlaceholders["linkScheme"] = if (vesperP2) "maherstream-alpha-p2-debug" else if (vesperAlpha) "maherstream-alpha-debug" else "maherstream-debug"
+            val debugId = if (vesperP2) "io.github.maher567.streampro.alpha.p2.debug" else if (vesperAlpha) "io.github.maher567.streampro.alpha.debug" else "io.github.maher567.streampro.debug"
             resValue("string", "vesper_search_authority", "$debugId.search")
         }
         release {
@@ -232,7 +247,7 @@ val fetchUsenetEngine = tasks.register("fetchUsenetEngine") {
         }
     }
 }
-tasks.named("preBuild") { dependsOn(fetchUsenetEngine) }
+if (!vesperP2) tasks.named("preBuild") { dependsOn(fetchUsenetEngine) }
 
 // VesperTV's WireGuard engine (android/wireguard/README.md, WireGuardEngine.kt): built from its Go
 // source into build/generated/wireguard/jniLibs/<abi>/libvesper_wg.so (an executable named lib*.so so
@@ -316,4 +331,4 @@ val buildWireGuardEngine = tasks.register("buildWireGuardEngine") {
         }
     }
 }
-tasks.named("preBuild") { dependsOn(buildWireGuardEngine) }
+if (!vesperP2) tasks.named("preBuild") { dependsOn(buildWireGuardEngine) }
