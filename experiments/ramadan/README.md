@@ -207,3 +207,23 @@ TZ=Asia/Riyadh R27_TEST_SCHEDULE=1 flutter test --no-pub -j 1 -r expanded \
 The SQLite harness controls the publication clock only inside the test
 process. It crosses 2027-02-09 22:30 UTC at microsecond precision with
 real admin and reader HTTP requests. There is no HTTP clock override.
+
+### PostgreSQL schedule upgrade rehearsal
+
+Use the PostgreSQL 17 prerequisites above. From the repo root run:
+
+```sh
+TZ=Asia/Riyadh R27_TEST_POSTGRES=1 R27_TEST_SCHEDULE=1 \
+  flutter test --no-pub -j 1 -r expanded --dart-define=VESPER_ALPHA=true \
+  --dart-define=VESPER_LOCAL_CMS=true experiments/ramadan/app_route_test.dart \
+  --name 'CMS schedule'
+```
+
+Both switches are required. The disposable fixture checks PostgreSQL and
+the limited socket role, migrates CMS to 0001 and uses Django historical
+models to persist a draft, a future episode and an audit entry alongside
+the editor and reader accounts. It applies 0002, reconnects and compares
+the rows and effective permissions, checking that neither episode was
+announced. The local WSGI server then uses this same database for the
+reader edit denial, editor announcement, time boundary and Flutter journey.
+This is a forward migration test, not a production migration or rollback.

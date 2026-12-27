@@ -31,7 +31,9 @@ def timed_server(clock):
 
 def run(db, schedule=False):
     os.environ["R27_DB"] = str(db)
-    subprocess.run([sys.executable, "manage.py", "migrate", "--noinput", "-v0"], check=True)
+    upgrading = schedule and "R27_PG_SOCKET" in os.environ
+    if not upgrading:
+        subprocess.run([sys.executable, "manage.py", "migrate", "--noinput", "-v0"], check=True)
     import accounts
     from django.contrib.auth.models import Permission, User
     from django.contrib.sessions.models import Session
@@ -39,7 +41,11 @@ def run(db, schedule=False):
 
     secret = secrets.token_urlsafe(24)
     password = input()
-    accounts.create(secret, password)
+    if upgrading:
+        from schedule_upgrade import upgrade
+        upgrade(secret, password)
+    else:
+        accounts.create(secret, password)
     reader = User.objects.get(username="reader")
     watch = Permission.objects.get(content_type__app_label="cms", codename="watch")
     form = dict(series=1, season=1, number=1, title="المفتاح", release_0="",
@@ -52,8 +58,16 @@ def run(db, schedule=False):
             if not port:
                 port = int(base.split(":")[-1])
                 editor = Browser(base).login("editor", secret)
-                editor.request("/admin/cms/series/add/", 302, name="سر الميناء", _save="save")
-                editor.request("/admin/cms/episode/add/", 302, **form)
+                if upgrading:
+                    probe = Browser(base).login("reader", password)
+                    probe.request(EDIT, 302, **dict(form, announce="on", release_0="2000-01-01",
+                                                   release_1="12:00:00"))
+                    if probe.read("/schedule.json")["slots"] or probe.read("/catalog/series/ramadan.json")["metas"]:
+                        raise RuntimeError("Reader changed preserved rows")
+                    probe.request("/stream/series/r27-e2.json", 404)
+                else:
+                    editor.request("/admin/cms/series/add/", 302, name="سر الميناء", _save="save")
+                    editor.request("/admin/cms/episode/add/", 302, **form)
                 print(port, flush=True)
             else:
                 print("restart", flush=True)
@@ -137,13 +151,13 @@ if __name__ == "__main__":
     for key in list(os.environ):
         if key.startswith(("PG", "DJANGO_")) or (key.startswith("R27_") and key not in ("R27_VIDEO", "R27_LARGE_CLIP")):
             del os.environ[key]
-    if sys.argv[1:] == ["--postgres"]:
+    if sys.argv[1:] in (["--postgres"], ["--schedule", "--postgres"]):
         from postgres_acceptance import cluster
         with tempfile.TemporaryDirectory(prefix="r27-pg-", dir="/tmp") as temp:
             os.environ.update(R27_PG_SOCKET=temp, HOME=temp)
             with cluster(Path(temp)):
                 try:
-                    run("r27_test")
+                    run("r27_test", schedule="--schedule" in sys.argv)
                 finally:
                     from django.db import connections
                     connections.close_all()
@@ -151,4 +165,4 @@ if __name__ == "__main__":
         with tempfile.TemporaryDirectory() as temp:
             run(Path(temp) / "cms.sqlite3", schedule=bool(sys.argv[1:]))
     else:
-        sys.exit("Use --postgres or omit for SQLite")
+        sys.exit("Use [--schedule] [--postgres]")

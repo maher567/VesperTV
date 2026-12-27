@@ -44,10 +44,8 @@ void main() {
     server = await Process.start('python3', [
       '-B',
       'experiments/ramadan/reader_scenario.py',
-      if (Platform.environment['R27_TEST_SCHEDULE'] == '1')
-        '--schedule'
-      else if (Platform.environment['R27_TEST_POSTGRES'] == '1')
-        '--postgres'
+      if (Platform.environment['R27_TEST_SCHEDULE'] == '1') '--schedule',
+      if (Platform.environment['R27_TEST_POSTGRES'] == '1') '--postgres'
     ], environment: {
       'R27_VIDEO': '1',
       'R27_LARGE_CLIP': '1',
