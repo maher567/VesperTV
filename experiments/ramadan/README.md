@@ -83,3 +83,41 @@ For the 52-title synthetic scenario, use the app_route_test command above
 with --plain-name 'CMS second page'. It seeds bulk fixture rows directly in
 the disposable test database and exercises reader requests through Django.
 The shelf widget test also simulates a 503, overlap and a late response.
+
+## Optional local PostgreSQL acceptance run
+
+SQLite remains the default. Run from experiments/ramadan in a disposable
+unprivileged Linux environment with Python 3.12 and PostgreSQL 17 server
+and matching client tools (initdb, pg_ctl, pg_dump, pg_restore) on PATH.
+Use a clean virtual environment. Install libpq separately.
+
+```sh
+python -m pip install -r requirements-postgres.txt
+python -m pip check
+python -B postgres_acceptance.py -v
+python -B acceptance.py -v
+```
+
+The PostgreSQL runner creates a fresh 0700 directory under /tmp, removes
+ambient PG*, R27_* and DJANGO_* configuration in its own process and
+starts a socket-only cluster with peer authentication and TCP disabled.
+Only the test owner can connect as the limited r27_app database owner.
+The runner sets R27_PG_SOCKET and R27_DB (r27_test or r27_restore)
+for Django and its children. Do not point these at an existing database.
+The editor and reader are separate Django accounts. They do not receive
+database credentials. The HTTP endpoint binds only to 127.0.0.1.
+
+The exercise migrates a fresh database, uses Django admin and HTTP to
+check publishing and permissions, and injects just the clock into the
+Django test client at the schedule boundary. Two independent transactions
+race to insert the same draft. After a real cluster restart, pg_dump -Fc
+and pg_restore --single-transaction restore a separate empty database.
+The reader checks both copies after withdrawal in the restored one.
+The cluster, private log and dump are temporary. An interrupted run may
+require cleaning up the isolated test environment. This is not a production
+backup, load benchmark, or general database connection facility.
+
+Verified locally with PostgreSQL/libpq 17.12 (PostgreSQL License),
+Django 5.2.20 (BSD-3-Clause), Psycopg 3.3.11 (LGPL-3.0-only, pure Python
+with system libpq) and typing_extensions 4.16.0 (PSF-2.0).
+Packages are installed separately. No third-party binaries are bundled.

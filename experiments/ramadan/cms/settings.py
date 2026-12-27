@@ -5,8 +5,12 @@ import secrets
 SECRET_KEY = secrets.token_urlsafe(48)  # New process invalidates sessions.
 ALLOWED_HOSTS = ["127.0.0.1"]
 ROOT_URLCONF = "cms.urls"
-DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3",
-                         "NAME": os.getenv("R27_DB", "local.sqlite3")}}
+if "R27_PG_SOCKET" in os.environ:
+    from .local_postgres import database
+    DATABASES = {"default": database()}
+else:
+    DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3",
+                             "NAME": os.getenv("R27_DB", "local.sqlite3")}}
 INSTALLED_APPS = [
     "django.contrib.admin", "django.contrib.auth", "django.contrib.contenttypes",
     "django.contrib.sessions", "django.contrib.messages", "django.contrib.staticfiles", "cms",
