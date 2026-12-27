@@ -131,6 +131,21 @@ def run(db, schedule=False):
                     probe = Browser(base).login("reader", password)
                     probe.request(f"/stream/series/r27-e{episode.pk}.json", 404)
                     probe.request(f"/media/r27-e{episode.pk}.mp4", 404)
+                elif action == "art":
+                    from cms.patterns import SOURCE, LICENSE, SAMPLES, sample
+                    from urllib.request import Request
+                    csrf = next(c.value for c in editor.jar if c.name == "r27csrf")
+                    for series in (1, 2, 3):
+                        for slot, (name, mime, *_) in SAMPLES.items():
+                            if series == 1 and slot == "backdrop":
+                                continue  # published title with one missing image
+                            req = Request(f"{base}/admin/desk/series/{series}/art/", data=sample(slot),
+                                          headers={"X-CSRFToken": csrf, "Content-Type": mime,
+                                                   "X-Art-Slot": slot, "X-Art-Name": name,
+                                                   "X-Art-Source": SOURCE, "X-Art-License": LICENSE})
+                            with editor.http.open(req, timeout=8) as reply:
+                                if reply.code != 204:
+                                    raise RuntimeError("Artwork upload failed")
                 elif action == "expand":
                     for name in ("ظل النخيل", "ليالي القمر"):
                         editor.request("/admin/cms/series/add/", 302, name=name, _save="save")
@@ -170,7 +185,8 @@ if __name__ == "__main__":
         from postgres_acceptance import cluster
         with tempfile.TemporaryDirectory(prefix="r27-pg-", dir="/tmp") as temp:
             os.environ.update(R27_PG_SOCKET=temp, HOME=temp)
-            with cluster(Path(temp)):
+            with tempfile.TemporaryDirectory(prefix="reader-data-") as data, cluster(
+                    Path(temp), data_root=Path(data)):
                 try:
                     run("r27_test", schedule="--schedule" in sys.argv)
                 finally:

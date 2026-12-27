@@ -26,8 +26,8 @@ def run(*args):
 
 
 @contextmanager
-def cluster(root):
-    data = root / "data"
+def cluster(root, *, data_root=None):
+    data = (data_root or root) / "data"
     user = pwd.getpwuid(os.getuid()).pw_name
     if not os.getuid() or not re.fullmatch(r"[A-Za-z0-9_-]+", user):
         raise RuntimeError("Run under a disposable unprivileged Linux user")

@@ -121,6 +121,11 @@ void main() {
         session.get(Uri.parse('https://example.invalid/')), throwsStateError);
     await expectLater(
         session.get(session.base.resolve('/manifest.json')), throwsStateError);
+    final images = preview.ReaderSession(source.port, () {});
+    addTearDown(images.close);
+    await images.login(password);
+    await expectLater(images.art.decode('r27-s1', true, 64), throwsStateError);
+    expect(images.closed, isTrue);
     expect(sent, isTrue);
     expect(hits, 0);
   });
@@ -385,11 +390,28 @@ void main() {
       return;
     }
     await phase('expand');
+    await phase('art');
+    Finder art(int id, bool cover) =>
+        find.byKey(ValueKey('art-r27-s$id-$cover'));
+    Future<void> decoded(int id, bool cover, int max) async {
+      final target = art(id, cover);
+      for (var n = 0; n < 180 && target.evaluate().isEmpty; n++) {
+        await t.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await t.pump();
+      }
+      final image = t.widget<RawImage>(target).image!;
+      expect(image.width, inInclusiveRange(1, max));
+      expect(image.height, lessThan(540));
+    }
+
     await refresh();
     final first = find.byKey(const ValueKey('r27-s1'));
     final second = find.byKey(const ValueKey('r27-s2'));
     expect(Directionality.of(t.element(first)), TextDirection.rtl);
     expect(find.text('المفتاح'), findsOneWidget);
+    await decoded(1, true, 64);
+    expect(art(1, false), findsNothing);
     await t.tap(first);
     await settle();
     await t.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
@@ -422,6 +444,9 @@ void main() {
       });
     }
 
+    await decoded(2, true, 64);
+    await decoded(2, false, 400);
+    expect(art(1, true), findsNothing);
     await capture('wide');
     t.view.physicalSize = const Size(400, 880);
     await settle();
@@ -429,6 +454,8 @@ void main() {
     await finish();
     expect(find.text('المسافر'), findsNothing);
     expect(find.text('الرسالة'), findsOneWidget);
+    await decoded(3, true, 36);
+    await decoded(3, false, 180);
     await capture('phone');
     await t.tap(first);
     await finish();
@@ -441,24 +468,45 @@ void main() {
         Focus.of(t.element(find.byKey(const ValueKey('r27-e1'))))
             .hasPrimaryFocus,
         isTrue);
+    await decoded(1, true, 64);
     await phase('withdraw');
     await play();
     await finish();
     expect(find.textContaining('تعذّر تشغيل الحلقة'), findsOneWidget);
     await refresh();
     expect(first, findsNothing);
+    expect(art(1, true), findsNothing);
     expect(find.text('المفتاح'), findsNothing);
     expect(find.text('الوعد'), findsOneWidget);
     await phase('publish');
     await refresh();
     await t.tap(first);
     await finish();
+    await decoded(1, true, 64);
+    await phase('beforeLogout');
+    await t.tap(find.text('خروج'));
+    // Logout keeps the old shelf offstage until the CSRF POST completes.
+    for (var n = 0; n < 180 && find.byType(TextField).evaluate().isEmpty; n++) {
+      await t.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await t.pump();
+    }
+    expect(find.byType(TextField), findsOneWidget);
+    expect(find.textContaining('تعذّر تأكيد الخروج'), findsNothing);
+    await finish();
+    await phase('afterLogout');
+    expect(art(1, true), findsNothing);
+    await t.enterText(find.byType(TextField), password);
+    await t.tap(find.text('دخول'));
+    await finish();
+    await decoded(1, true, 64);
     await phase('revoke');
     await play();
     await finish();
     expect(find.text('انتهت الجلسة أو سُحبت الصلاحية'), findsOneWidget);
     expect(find.textContaining('المفتاح'), findsNothing);
     expect(second, findsNothing);
+    expect(art(1, true), findsNothing);
     expect(files, hasLength(1));
     await t.pageBack();
     await settle();

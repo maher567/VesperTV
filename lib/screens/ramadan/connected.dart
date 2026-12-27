@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import 'package:flutter/services.dart';
 import '../preview_scene.dart';
+import 'reader_art.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
@@ -13,10 +14,12 @@ class ConnectedShelf extends StatefulWidget {
       required this.port,
       required this.client,
       this.play,
+      this.art,
       this.clipLabel = 'فيديو اختبار صامت · ٤ ثوانٍ'});
   final Future<void> Function(ArchiveApiService, ArchiveVideo)? play;
   // Borrowed from ReaderScreen, which also owns the schedule session.
   final http.Client client;
+  final ReaderArt? art;
   final int port;
   final String clipLabel;
   @override
@@ -250,6 +253,16 @@ class _ConnectedShelfState extends State<ConnectedShelf> {
                           : 1.95,
                   child: Stack(fit: StackFit.expand, children: [
                     CustomPaint(painter: RiverNight(i * 3 % 5)),
+                    if (current && widget.art != null)
+                      LayoutBuilder(
+                          builder: (ctx, box) => ArtTile(
+                              widget.art!,
+                              row.id,
+                              false,
+                              (box.maxWidth *
+                                      MediaQuery.devicePixelRatioOf(ctx))
+                                  .ceil()
+                                  .clamp(1, 960))),
                     const DecoratedBox(
                         decoration: BoxDecoration(
                             gradient: LinearGradient(
@@ -257,6 +270,24 @@ class _ConnectedShelfState extends State<ConnectedShelf> {
                                 end: Alignment.bottomCenter,
                                 colors: [Colors.transparent, Color(0xf5080b14)],
                                 stops: [.32, 1]))),
+                    if (current && widget.art != null)
+                      PositionedDirectional(
+                          end: 10,
+                          top: 8,
+                          child: ClipRRect(
+                              borderRadius: BorderRadius.circular(6),
+                              child: SizedBox(
+                                  width: phone ? 36 : 64,
+                                  height: phone ? 54 : 96,
+                                  child: ArtTile(
+                                      widget.art!,
+                                      row.id,
+                                      true,
+                                      ((phone ? 36 : 64) *
+                                              MediaQuery.devicePixelRatioOf(
+                                                  context))
+                                          .ceil()
+                                          .clamp(1, 192))))),
                     if (current)
                       const PositionedDirectional(
                           top: 10,

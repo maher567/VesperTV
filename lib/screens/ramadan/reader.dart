@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'clip_player.dart';
+import 'reader_art.dart';
 import 'channels.dart';
 import 'channel_hls.dart';
 import 'schedule.dart';
@@ -13,6 +14,7 @@ class ReaderSession extends http.BaseClient {
   ReaderSession(int port, this.expired)
       : base = Uri(scheme: 'http', host: '127.0.0.1', port: port);
   final Uri base;
+  late final art = ReaderArt(this, base);
   final VoidCallback expired;
   final _io = HttpClient()
     ..connectionTimeout = const Duration(seconds: 5)
@@ -237,6 +239,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                   ? ReleaseSchedule(
                                       client: session!, base: session!.base)
                                   : ConnectedShelf(
+                                      art: session!.art,
                                       port: widget.port,
                                       client: session!,
                                       play: widget.open == null

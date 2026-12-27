@@ -334,7 +334,31 @@ additions and URL imports are unsupported. The DB stores re-encoded pixels,
 slot, series, source and license. Backups include those bytes.
 
 The same reader session can GET /art/r27-s1/cover or /art/r27-s1/backdrop
-for series 1 only while a released episode exists. No public media mount,
-catalog image fields or Flutter integration. Withdrawal blocks future reads.
+for series 1 only while a released episode exists. No public media mount or
+catalog image URL fields. Withdrawal blocks future reads.
 Run `python3 -B art_acceptance.py -v` to exercise upload and retrieval over
 loopback with disposable SQLite. No generated files belong in Git.
+
+### Reader artwork
+
+The connected developer shelf requests only the selected series' cover and
+backdrop. The reader constructs paths from validated numeric series IDs on
+its own loopback origin. A per-session queue serializes image transfers
+and decoding. Responses must declare their length (1 MiB maximum per file).
+The 3840×2160 JPEG is a source size. Flutter requests output at card width
+times device pixel ratio, capped at 960 px for the backdrop and 192 px
+for the cover. The native codec may still need intermediate memory.
+RawImage handles belong to the selected tile, outside Flutter's shared
+image cache. A missing image leaves the local illustration visible.
+Refresh to observe withdrawals. Switching selection or closing the shelf
+disposes the corresponding images. Previous views cannot be recalled.
+
+With the local PostgreSQL prerequisites, Pillow and the Flutter harness
+above, run from the repository root:
+
+    R27_TEST_POSTGRES=1 flutter test --no-pub -j 1 --dart-define=VESPER_ALPHA=true --dart-define=VESPER_LOCAL_CMS=true experiments/ramadan/app_route_test.dart --name 'CMS video from episode|CMS second page|CSRF enforced'
+
+The harness migrates a fresh disposable database through 0004. Set TMPDIR
+to a private writable location for cluster data. Its Unix socket remains
+in the restricted /tmp directory. Set PREVIEW_DIR to an existing private
+directory for optional wide and phone PNG captures.

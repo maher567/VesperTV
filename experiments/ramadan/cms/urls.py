@@ -53,7 +53,7 @@ def hub(request, kind, pk=None, skip=0, asset=None, slot=None):
         if row is None:
             return HttpResponse(status=404)
         return HttpResponse(bytes(row.data), content_type="image/png" if slot == "cover" else "image/jpeg",
-                            headers={"X-Content-Type-Options": "nosniff"})
+                            headers={"X-Content-Type-Options": "nosniff", "Content-Length": str(len(row.data))})
     if kind == "manifest":
         return JsonResponse(MANIFEST)
     if kind == "catalog":
