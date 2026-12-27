@@ -259,3 +259,19 @@ does not change normal Live TV or provide HLS or live encoding.
 From the repository root with the route harness prerequisites above:
 
     flutter test --no-pub --dart-define=VESPER_ALPHA=true --dart-define=VESPER_LOCAL_CMS=true experiments/ramadan/app_route_test.dart --name 'CMS channels'
+
+### Optional channel HLS fixture (server only)
+
+With the channel setup above and local FFmpeg with libx264, start
+`R27_VIDEO=1 R27_HLS=1 python3 manage.py serve`. Use the authenticated
+reader on the exact 127.0.0.1 host and listening port. For a published
+channel ID from the index, GET or HEAD `/live/v1/{id}/hls/index.m3u8`.
+Only relative `0.ts` and `1.ts` segments exist. Requests require both
+reader permissions and current publication, without query parameters.
+Withdrawal blocks new requests but cannot recall bytes already delivered.
+The shared four-second silent test pattern is generated locally in a
+temporary directory and held in memory. This finite single-quality VOD
+playlist leaves the Flutter MP4 source unchanged.
+
+Run `python3 -B hls_acceptance.py -v` in this directory for a disposable
+SQLite admin-to-reader test and file-only decode of the HTTP responses.

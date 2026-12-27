@@ -2,10 +2,11 @@
 from django.contrib import admin
 from django.contrib.auth.views import LoginView, LogoutView
 from django.http import HttpResponse, JsonResponse
-from django.urls import path
+from django.urls import path, re_path
 from django.views.decorators.cache import never_cache
 from adapter import MANIFEST, silence
 from .clip import CLIP, deliver
+from .hls import deliver_hls
 from .models import Audit, Episode, LiveChannel, Series
 
 
@@ -14,13 +15,18 @@ def show(series):
 
 
 @never_cache
-def hub(request, kind, pk=None, skip=0):
+def hub(request, kind, pk=None, skip=0, asset=None):
+    if kind == "channel_hls":
+        if request.META.get("HTTP_HOST") != f"127.0.0.1:{request.META['SERVER_PORT']}":
+            return HttpResponse(status=400)
+        if request.META.get("QUERY_STRING"):
+            return HttpResponse(status=404)
     user = request.user
-    head = request.method == "HEAD" and kind in ("media", "channel_media") and CLIP is not None
+    head = request.method == "HEAD" and kind in ("media", "channel_media", "channel_hls") and CLIP is not None
     if (request.method != "GET" and not head) or not user.has_perm("cms.watch") or user.is_staff:
         Audit.objects.create(actor=user.pk, action="denied." + kind)
         return HttpResponse(status=403) if head else JsonResponse({"error": 403}, status=403)
-    if kind in ("channels", "channel_source", "channel_media"):
+    if kind in ("channels", "channel_source", "channel_media", "channel_hls"):
         if not user.has_perm("cms.watch_channels"):
             Audit.objects.create(actor=user.pk, action="denied." + kind)
             return HttpResponse(status=403)
@@ -31,6 +37,8 @@ def hub(request, kind, pk=None, skip=0):
                 for row in visible]})
         if CLIP is None or not visible.filter(pk=pk).exists():
             return HttpResponse(status=404)
+        if kind == "channel_hls":
+            return deliver_hls(request, asset)
         if kind == "channel_source":
             return JsonResponse({"kind": "synthetic-mp4", "path": f"/live/v1/r27-c{pk}.mp4"})
         return deliver(request)
@@ -64,6 +72,8 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("login/", LoginView.as_view(template_name="reader.html")),
     path("logout/", LogoutView.as_view(next_page="/login/")),
+    re_path(r"^live/v1/r27-c(?P<pk>[1-9][0-9]{0,17})/hls/(?P<asset>index\.m3u8|[01]\.ts)\Z",
+            hub, {"kind": "channel_hls"}),
     path("live/v1/channels.json", hub, {"kind": "channels"}),
     path("live/v1/r27-c<int:pk>/source.json", hub, {"kind": "channel_source"}),
     path("live/v1/r27-c<int:pk>.mp4", hub, {"kind": "channel_media"}),
