@@ -98,6 +98,21 @@ def run(db, schedule=False):
                             dict(series="سر الميناء", season=1, episode=1,
                                  utc=instant.isoformat(), available=action != "announce")]:
                         raise RuntimeError("Incorrect schedule or extra fields")
+                elif action == "channels":
+                    accounts.enable_channels()
+                    for title, group, position, published in [
+                            ("شروق", "طبيعة", 20, True), ("قمر", "سماء", 10, True),
+                            ("مسودة مخفية", "سرية", 1, False)]:
+                        fields = dict(name=title, group=group, position=position, _save="save")
+                        if published:
+                            fields["published"] = "on"
+                        editor.request("/admin/cms/livechannel/add/", 302, **fields)
+                elif action == "withdrawChannel":
+                    editor.request("/admin/cms/livechannel/2/change/", 302,
+                                   name="قمر", group="سماء", position=10, _save="save")
+                elif action == "revokeChannels":
+                    reader.user_permissions.remove(Permission.objects.get(
+                        content_type__app_label="cms", codename="watch_channels"))
                 elif action == "pages":
                     from cms.models import Series, Episode
                     from django.utils.timezone import now

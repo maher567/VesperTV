@@ -248,5 +248,14 @@ return 404. Missing permission returns 403. Refresh the index after edits.
 
 Run `python3 -B channel_acceptance.py -v` with the PostgreSQL 17 and FFmpeg
 prerequisites above. This checks the populated upgrade and loopback HTTP.
-All channels share the generated silent file. No Flutter channel adapter,
-live encoder, HLS or device playback is included in this contract.
+All channels share the generated silent file. In the local CMS debug
+preview (alpha, P2 off), sign in with the channel-enabled reader and
+select القنوات. Filter by group, then tap a tile or press Select.
+Refresh after edits. A failed selection reloads the list. A 403 clears
+the reader session, including when only channel permission was revoked.
+Only a temporary MP4 file reaches the isolated preview player. This
+does not change normal Live TV or provide HLS or live encoding.
+
+From the repository root with the route harness prerequisites above:
+
+    flutter test --no-pub --dart-define=VESPER_ALPHA=true --dart-define=VESPER_LOCAL_CMS=true experiments/ramadan/app_route_test.dart --name 'CMS channels'

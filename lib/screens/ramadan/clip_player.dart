@@ -18,6 +18,12 @@ Future<void> deliverClip(BuildContext context, Uri base, http.Client client,
   final streams = await api.fetchStreams(base.origin, ArchiveType.series, id);
   final expected = base.resolve('/media/$id.mp4');
   if (streams.single.url != expected.toString()) throw const FormatException();
+  if (!context.mounted) return;
+  await openPreviewFile(context, client, expected, open);
+}
+
+Future<void> openPreviewFile(BuildContext context, http.Client client,
+    Uri expected, OpenClip open) async {
   final dir = await (await getTemporaryDirectory()).createTemp('r27-');
   try {
     final file = File('${dir.path}/clip.mp4');

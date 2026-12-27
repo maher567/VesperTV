@@ -125,7 +125,9 @@ void main() {
   });
 
   Future<void> journey(WidgetTester t,
-      {bool pages = false, bool schedule = false}) async {
+      {bool pages = false,
+      bool schedule = false,
+      bool channels = false}) async {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(1280, 720);
     addTearDown(t.view.reset);
@@ -235,6 +237,49 @@ void main() {
       expect(temp.listSync(), isEmpty);
     }
 
+    if (channels) {
+      await phase('channels');
+      await t.tap(find.text('القنوات'));
+      await finish();
+      final first = find.text('قمر');
+      final second = find.text('شروق');
+      expect(Directionality.of(t.element(first)), TextDirection.rtl);
+      expect(t.getTopLeft(first).dy, lessThan(t.getTopLeft(second).dy));
+      expect(find.text('مسودة مخفية'), findsNothing);
+      expect(find.text('سرية'), findsNothing);
+      await t.tap(find.widgetWithText(ChoiceChip, 'طبيعة'));
+      await settle();
+      expect(first, findsNothing);
+      await t.tap(find.widgetWithText(ChoiceChip, 'الكل'));
+      await settle();
+      await t.tap(second);
+      await checkPlayer();
+      expect(
+          Focus.of(t.element(find.byKey(const ValueKey('r27-c1'))))
+              .hasPrimaryFocus,
+          isTrue);
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await settle();
+      expect(
+          Focus.of(t.element(find.byKey(const ValueKey('r27-c2'))))
+              .hasPrimaryFocus,
+          isTrue);
+      expect(files, hasLength(1));
+      await phase('withdrawChannel');
+      await t.sendKeyEvent(LogicalKeyboardKey.select);
+      await finish();
+      expect(find.textContaining('تعذّر تشغيل القناة'), findsOneWidget);
+      expect(first, findsNothing);
+      expect(second, findsOneWidget);
+      expect(files, hasLength(1));
+      await phase('revokeChannels');
+      await t.tap(find.text('تحديث القنوات'));
+      await finish();
+      expect(second, findsNothing);
+      expect(find.text('انتهت الجلسة أو سُحبت الصلاحية'), findsOneWidget);
+      expect(temp.listSync(), isEmpty);
+      return;
+    }
     if (schedule) {
       await t.tap(find.text('جدول العرض'));
       await finish();
@@ -416,6 +461,8 @@ void main() {
         (t) => journey(t, schedule: true));
     return;
   }
+  testWidgets('CMS channels select, withdraw and revoke through reader route',
+      (t) => journey(t, channels: true));
   testWidgets('CMS video from episode button to isolated Android boundary',
       (t) => journey(t));
   testWidgets('CMS second page via remote, refresh, withdrawal and revocation',
