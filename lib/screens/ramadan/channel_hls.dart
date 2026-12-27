@@ -85,3 +85,69 @@ Future<void> stageChannelHls(BuildContext context, http.Client client, Uri base,
     await dir.delete(recursive: true);
   }
 }
+
+/// Diagnostic only. Validate the exact rolling fixture before deriving any
+/// segment request. No URI from the response is ever resolved or forwarded.
+class WindowProbe {
+  WindowProbe(this._client, Uri origin, String id)
+      : _root = origin.resolve('/live/v1/$id/window/') {
+    if (origin.scheme != 'http' ||
+        origin.host != '127.0.0.1' ||
+        origin.userInfo.isNotEmpty ||
+        !RegExp(r'^r27-c[1-9][0-9]{0,17}$').hasMatch(id)) {
+      throw const FormatException();
+    }
+  }
+  final http.Client _client;
+  final Uri _root;
+  bool _active = true, _busy = false;
+  int _last = -1;
+
+  void close() {
+    if (!_active) return;
+    _active = false;
+    _client.close();
+  }
+
+  Future<int> poll() async {
+    if (!_active || _busy) throw StateError('Inactive or busy');
+    _busy = true;
+    try {
+      final bytes = await _get(_client, _root.resolve('index.m3u8'),
+          'application/vnd.apple.mpegurl', 1024);
+      final text = String.fromCharCodes(bytes);
+      final match =
+          RegExp(r'#EXT-X-MEDIA-SEQUENCE:([0-9]{1,10})\n').firstMatch(text);
+      final first = int.tryParse(match?.group(1) ?? '') ?? -1;
+      if (!_active || first < 0 || first > 9999999997 || first < _last) {
+        throw const FormatException();
+      }
+      final expected = [
+        '#EXTM3U',
+        '#EXT-X-VERSION:3',
+        '#EXT-X-TARGETDURATION:2',
+        '#EXT-X-MEDIA-SEQUENCE:$first',
+        '#EXT-X-DISCONTINUITY-SEQUENCE:$first',
+        for (var i = first; i < first + 3; i++) ...[
+          '#EXT-X-DISCONTINUITY',
+          '#EXTINF:2.000,',
+          '$i.ts'
+        ],
+        ''
+      ].join('\n');
+      if (text != expected) throw const FormatException();
+      if (first != _last) {
+        final data = await _get(_client, _root.resolve('${first + 2}.ts'),
+            'video/mp2t', 256 * 1024);
+        if (!_active || data.length % 188 != 0) throw const FormatException();
+        for (var i = 0; i < data.length; i += 188) {
+          if (data[i] != 0x47) throw const FormatException();
+        }
+        _last = first;
+      }
+      return _last + 2;
+    } finally {
+      _busy = false;
+    }
+  }
+}

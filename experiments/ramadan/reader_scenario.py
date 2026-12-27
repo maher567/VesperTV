@@ -29,7 +29,16 @@ def timed_server(clock):
             worker.join()
 
 
-def run(db, schedule=False):
+@contextmanager
+def window_server(sequence):
+    from unittest.mock import patch
+    from django.utils.timezone import now
+    os.environ["R27_WINDOW"] = "1"
+    with patch("cms.hls.sequence", side_effect=lambda: sequence[0]), timed_server([now()]) as base:
+        yield base
+
+
+def run(db, schedule=False, window=False):
     os.environ["R27_DB"] = str(db)
     upgrading = schedule and "R27_PG_SOCKET" in os.environ
     if not upgrading:
@@ -52,9 +61,11 @@ def run(db, schedule=False):
                 release_1="", _save="save")
     instant = datetime(2027, 2, 9, 22, 30, tzinfo=timezone.utc)
     clock = [instant - timedelta(microseconds=1)]
+    sequence = [0]
     port = 0
     while True:
-        with (timed_server(clock) if schedule else server(db, port)) as base:
+        with (window_server(sequence) if window else
+              timed_server(clock) if schedule else server(db, port)) as base:
             if not port:
                 port = int(base.split(":")[-1])
                 editor = Browser(base).login("editor", secret)
@@ -98,6 +109,8 @@ def run(db, schedule=False):
                             dict(series="سر الميناء", season=1, episode=1,
                                  utc=instant.isoformat(), available=action != "announce")]:
                         raise RuntimeError("Incorrect schedule or extra fields")
+                elif window and action == "advance":
+                    sequence[0] += 1
                 elif action == "channels":
                     accounts.enable_channels()
                     for title, group, position, published in [
@@ -192,8 +205,8 @@ if __name__ == "__main__":
                 finally:
                     from django.db import connections
                     connections.close_all()
-    elif sys.argv[1:] in ([], ["--schedule"]):
+    elif sys.argv[1:] in ([], ["--schedule"], ["--window"]):
         with tempfile.TemporaryDirectory() as temp:
-            run(Path(temp) / "cms.sqlite3", schedule=bool(sys.argv[1:]))
+            run(Path(temp) / "cms.sqlite3", schedule="--schedule" in sys.argv, window="--window" in sys.argv)
     else:
         sys.exit("Use [--schedule] [--postgres]")

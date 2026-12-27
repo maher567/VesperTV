@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import 'dart:convert';
+import 'dart:async';
+import 'channel_hls.dart';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -38,9 +40,11 @@ class PreviewChannels extends StatefulWidget {
       {super.key,
       required this.client,
       required this.base,
+      required this.probe,
       required this.play});
   final http.Client client;
   final Uri base;
+  final WindowProbe Function(String) probe;
   final Future<void> Function(String, bool) play;
   @override
   State<PreviewChannels> createState() => _PreviewChannelsState();
@@ -50,7 +54,37 @@ class _PreviewChannelsState extends State<PreviewChannels> {
   late Future<List<_Channel>> listing = load();
   String? group;
   bool unavailable = false;
-  bool hls = false;
+  bool hls = false, rolling = false;
+  WindowProbe? probe;
+  Timer? timer;
+  String? status;
+
+  void stop() {
+    timer?.cancel();
+    probe?.close();
+    probe = null;
+    status = null;
+  }
+
+  @override
+  void dispose() {
+    stop();
+    super.dispose();
+  }
+
+  Future<void> updateWindow(WindowProbe current, String name) async {
+    try {
+      final number = await current.poll();
+      if (!mounted || current != probe) return;
+      setState(() => status = '$name · وصل المقطع $number');
+      timer =
+          Timer(const Duration(seconds: 2), () => updateWindow(current, name));
+    } catch (_) {
+      if (!mounted || current != probe) return;
+      stop();
+      setState(() => status = 'توقّف الفحص. اختر القناة مجددًا للمحاولة.');
+    }
+  }
 
   Future<List<_Channel>> load() async {
     final data = await _read(
@@ -71,6 +105,7 @@ class _PreviewChannelsState extends State<PreviewChannels> {
   }
 
   void refresh({bool failed = false}) {
+    stop();
     setState(() {
       unavailable = failed;
       group = null;
@@ -78,8 +113,16 @@ class _PreviewChannelsState extends State<PreviewChannels> {
     });
   }
 
-  Future<void> choose(String id, FocusNode node) async {
+  Future<void> choose(_Channel row, FocusNode node) async {
+    final id = row.id;
     try {
+      if (rolling) {
+        stop();
+        final current = probe = widget.probe(id);
+        setState(() => status = 'جارٍ فحص النافذة…');
+        await updateWindow(current, row.name);
+        return;
+      }
       await widget.play(id, hls);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && node.context != null && node.canRequestFocus) {
@@ -118,7 +161,19 @@ class _PreviewChannelsState extends State<PreviewChannels> {
                 FilterChip(
                     label: const Text('تجربة HLS'),
                     selected: hls,
-                    onSelected: (v) => setState(() => hls = v)),
+                    onSelected: (v) => setState(() {
+                          stop();
+                          rolling = false;
+                          hls = v;
+                        })),
+                FilterChip(
+                    label: const Text('بث متجدد تجريبي · فحص فقط'),
+                    selected: rolling,
+                    onSelected: (v) => setState(() {
+                          stop();
+                          hls = false;
+                          rolling = v;
+                        })),
                 TextButton.icon(
                     autofocus: rows.isEmpty,
                     onPressed: refresh,
@@ -134,8 +189,18 @@ class _PreviewChannelsState extends State<PreviewChannels> {
                     ChoiceChip(
                         label: Text(name ?? 'الكل'),
                         selected: group == name,
-                        onSelected: (_) => setState(() => group = name)),
+                        onSelected: (_) => setState(() {
+                              stop();
+                              group = name;
+                            })),
               ]),
+              if (rolling)
+                Text(status ?? 'اختر قناة لفحص وصول المقاطع دون تشغيل فيديو.',
+                    style: const TextStyle(color: ivory)),
+              if (probe != null)
+                TextButton(
+                    onPressed: () => setState(stop),
+                    child: const Text('إيقاف الفحص')),
               for (final row
                   in rows.where((c) => group == null || c.group == group))
                 Padding(
@@ -144,13 +209,15 @@ class _PreviewChannelsState extends State<PreviewChannels> {
                     child: RemoteTile(
                         id: row.id,
                         initial: row == rows.first,
-                        onOpen: (node) => choose(row.id, node),
+                        onOpen: (node) => choose(row, node),
                         child: ListTile(
                             leading: Text('${row.position}',
                                 style: const TextStyle(color: ivory)),
                             title: Text(row.name),
                             subtitle: Text(row.group),
-                            trailing: const Icon(Icons.play_circle_outline)))),
+                            trailing: Icon(rolling
+                                ? Icons.network_check
+                                : Icons.play_circle_outline)))),
             ]);
       });
 }

@@ -44,6 +44,7 @@ void main() {
     server = await Process.start('python3', [
       '-B',
       'experiments/ramadan/reader_scenario.py',
+      if (Platform.environment['R27_TEST_WINDOW'] == '1') '--window',
       if (Platform.environment['R27_TEST_SCHEDULE'] == '1') '--schedule',
       if (Platform.environment['R27_TEST_POSTGRES'] == '1') '--postgres'
     ], environment: {
@@ -126,6 +127,11 @@ void main() {
     await images.login(password);
     await expectLater(images.art.decode('r27-s1', true, 64), throwsStateError);
     expect(images.closed, isTrue);
+    final window = preview.ReaderSession(source.port, () {});
+    addTearDown(window.close);
+    await window.login(password);
+    await expectLater(window.probe('r27-c1').poll(), throwsStateError);
+    expect(window.closed, isTrue);
     expect(sent, isTrue);
     expect(hits, 0);
   });
@@ -257,6 +263,57 @@ void main() {
       expect(t.getTopLeft(first).dy, lessThan(t.getTopLeft(second).dy));
       expect(find.text('مسودة مخفية'), findsNothing);
       expect(find.text('سرية'), findsNothing);
+      if (Platform.environment['R27_TEST_WINDOW'] == '1') {
+        Future<void> waitText(String text) async {
+          final target = find.textContaining(text);
+          for (var i = 0; i < 200 && target.evaluate().isEmpty; i++) {
+            await t.runAsync(
+                () => Future<void>.delayed(const Duration(milliseconds: 20)));
+            await t.pump();
+          }
+          expect(target, findsOneWidget);
+        }
+
+        final mode = find.textContaining('بث متجدد تجريبي');
+        await t.tap(mode);
+        await settle();
+        await t.tap(first);
+        await waitText('قمر · وصل المقطع 2');
+        await phase('advance');
+        await t.pump(const Duration(seconds: 2));
+        await waitText('قمر · وصل المقطع 3');
+        await phase('withdrawChannel');
+        await t.pump(const Duration(seconds: 2));
+        await waitText('توقّف الفحص');
+        expect(find.textContaining('وصل المقطع'), findsNothing);
+        await t.tap(second);
+        await waitText('شروق · وصل المقطع 3');
+        await t.tap(find.text('إيقاف الفحص'));
+        await t.pump(const Duration(seconds: 3));
+        expect(find.textContaining('وصل المقطع'), findsNothing);
+        await t.tap(second);
+        await waitText('شروق · وصل المقطع 3');
+        await phase('beforeLogout');
+        await t.tap(find.text('خروج'));
+        await waitText('دخول القارئ');
+        await phase('afterLogout');
+        await t.enterText(find.byType(TextField), password);
+        await t.tap(find.text('دخول'));
+        await finish();
+        await t.tap(find.text('القنوات'));
+        await finish();
+        expect(first, findsNothing);
+        await t.tap(mode);
+        await settle();
+        await t.tap(second);
+        await waitText('شروق · وصل المقطع 3');
+        await phase('revokeChannels');
+        await t.pump(const Duration(seconds: 2));
+        await waitText('انتهت الجلسة أو سُحبت الصلاحية');
+        expect(find.textContaining('وصل المقطع'), findsNothing);
+        expect(files, isEmpty);
+        return;
+      }
       await t.tap(find.widgetWithText(ChoiceChip, 'طبيعة'));
       await settle();
       expect(first, findsNothing);
@@ -513,6 +570,10 @@ void main() {
     expect(find.text('الحلقة ١ · المفتاح'), findsOneWidget);
   }
 
+  if (Platform.environment['R27_TEST_WINDOW'] == '1') {
+    testWidgets('CMS rolling channel probe', (t) => journey(t, channels: true));
+    return;
+  }
   if (Platform.environment['R27_TEST_SCHEDULE'] == '1') {
     testWidgets('CMS schedule boundary and revocation',
         (t) => journey(t, schedule: true));

@@ -76,7 +76,26 @@ class ReaderSession extends http.BaseClient {
     }
   }
 
+  ReaderSession? _probeClient;
+
+  WindowProbe probe(String id) {
+    if (closed || !_jar.containsKey('r27session')) {
+      throw StateError('Session ended');
+    }
+    _probeClient?.close();
+    final child = ReaderSession(base.port, () {
+      if (!closed) {
+        close();
+        expired();
+      }
+    });
+    _probeClient = child;
+    child._jar['r27session'] = _jar['r27session']!;
+    return WindowProbe(child, base, id);
+  }
+
   Future<void> logout() async {
+    _probeClient?.close();
     try {
       final res = await _request(base.resolve('/logout/'), {});
       await res.drain<void>();
@@ -111,6 +130,7 @@ class ReaderSession extends http.BaseClient {
 
   @override
   void close() {
+    _probeClient?.close();
     closed = true;
     _jar.clear();
     _io.close(force: true);
@@ -217,6 +237,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                               ? PreviewChannels(
                                   client: session!,
                                   base: session!.base,
+                                  probe: session!.probe,
                                   play: (id, hls) async {
                                     if (busy || opening || session == null) {
                                       return;

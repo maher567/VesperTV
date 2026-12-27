@@ -406,3 +406,31 @@ Run `python3 -B window_acceptance.py -v` for clock-controlled loopback
 HTTP and pipe-only decoding. The clock and encoder timeout are injected
 in the test process only. Run `python3 -B hls_acceptance.py -v` to check
 the existing static endpoint.
+
+### Reader rolling-window diagnostic
+
+Start the loopback server with the three flags above. In the local developer
+reader choose القنوات → بث متجدد تجريبي · فحص فقط → a published channel.
+The number shown is the newest complete TS segment received. The diagnostic
+checks the exact three-entry manifest every two seconds after completion,
+refuses sequence rollback and downloads only the newest segment on change.
+It does not fetch intermediate segments after a jump. A failure stops
+polling. Select the channel again to retry. Stop, switch mode or channel,
+leave the channels screen or sign out to close the dedicated HTTP client.
+A permission failure closes the reader session. Already received bytes
+cannot be recalled.
+
+Only the pinned reader client holds the session cookie. There is no new
+listener, relay, native URL, player handoff or disk staging. The isolated
+preview currently opens files, and native URL logging and cancellation
+have not been verified on a device. This checks transport and packet
+alignment only, without playback or adaptive bitrate claims.
+
+Run from the repository root with the existing local test prerequisites:
+
+    R27_TEST_WINDOW=1 flutter test --no-pub -j 1 --dart-define=VESPER_ALPHA=true --dart-define=VESPER_LOCAL_CMS=true experiments/ramadan/app_route_test.dart --name 'CMS rolling channel probe'
+    flutter test --no-pub -j 1 --dart-define=VESPER_ALPHA=true --dart-define=VESPER_LOCAL_CMS=true experiments/ramadan/app_route_test.dart experiments/ramadan/channel_hls_test.dart --name 'CMS channels|CSRF enforced|window '
+
+The first command drives the Django sequence directly in the disposable
+SQLite test server. The second covers the existing MP4 and fixed HLS
+routes, redirect isolation and malformed or overlapping client requests.
