@@ -4,6 +4,8 @@ import os
 import subprocess
 import tempfile
 from pathlib import Path
+from functools import lru_cache
+from time import monotonic
 
 from django.http import HttpResponse
 
@@ -39,11 +41,61 @@ PLAYLIST = b"""#EXTM3U
 """
 
 
-def deliver_hls(request, asset):
+# Each independent encode starts its own MPEG-TS timeline. Keep removed
+# segments available for one playlist duration plus one segment.
+WINDOW = 3
+GRACE = WINDOW + 1
+START = monotonic()
+
+
+def sequence():
+    return int((monotonic() - START) // 2)
+
+
+def playlist(first):
+    lines = ["#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:2",
+             f"#EXT-X-MEDIA-SEQUENCE:{first}", f"#EXT-X-DISCONTINUITY-SEQUENCE:{first}"]
+    for number in range(first, first + WINDOW):
+        lines.extend(["#EXT-X-DISCONTINUITY", "#EXTINF:2.000,", f"{number}.ts"])
+    return ("\n".join(lines) + "\n").encode("ascii")
+
+
+@lru_cache(maxsize=WINDOW + GRACE)
+def segment(number):
+    # Numeric sequence from the server window only. A binary stripe makes
+    # each picture distinct without a font, filesystem input or network.
+    filters = [f"hue=h={number * 47 % 360}"]
+    for bit in range(34):
+        if number & (1 << bit):
+            filters.append(f"drawbox=x={bit * 9}:y=0:w=7:h=12:color=white:t=fill")
+    data = subprocess.check_output([
+        "ffmpeg", "-nostdin", "-loglevel", "error", "-f", "lavfi",
+        "-i", "testsrc2=size=320x180:rate=24", "-vf", ",".join(filters),
+        "-frames:v", "48", "-an", "-c:v", "libx264", "-threads", "1",
+        "-pix_fmt", "yuv420p", "-g", "48", "-sc_threshold", "0",
+        "-f", "mpegts", "pipe:1",
+    ], timeout=5)
+    if not data or len(data) > 256 * 1024 or len(data) % 188:
+        raise ValueError("Invalid local segment")
+    return data
+
+
+def deliver_hls(request, asset, *, rolling=False):
     if not SEGMENTS:
         return HttpResponse(status=404)
+    if rolling and os.environ.get("R27_WINDOW") != "1":
+        return HttpResponse(status=404)
+    first = sequence() if rolling else 0
     if asset == "index.m3u8":
-        data, mime = PLAYLIST, "application/vnd.apple.mpegurl"
+        data, mime = playlist(first) if rolling else PLAYLIST, "application/vnd.apple.mpegurl"
+    elif rolling:
+        number = int(asset[:-3])
+        if number < first - GRACE or number >= first + WINDOW:
+            return HttpResponse(status=404)
+        try:
+            data, mime = segment(number), "video/mp2t"
+        except (OSError, subprocess.SubprocessError, ValueError):
+            return HttpResponse(status=503)
     else:
         data, mime = SEGMENTS[asset], "video/mp2t"
     return HttpResponse(data if request.method == "GET" else b"", content_type=mime,

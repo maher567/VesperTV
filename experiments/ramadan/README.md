@@ -378,3 +378,31 @@ responses. A restarted server has a fresh session secret. The test
 checks refusal of the previous cookie and withdrawal in the restored
 database without modifying the original. This does not simulate moving
 a production database or retaining signing secrets across hosts.
+
+### Rolling HLS simulation (server only)
+
+With the existing local channel permissions and a published channel, run
+`R27_VIDEO=1 R27_HLS=1 R27_WINDOW=1 python3 manage.py serve`.
+Use the authenticated reader on the exact loopback origin to GET
+`/live/v1/r27-c1/window/index.m3u8` for channel 1. The separate static
+HLS and MP4 endpoints are unchanged. The window advances every two
+seconds from module initialization. Restarting resets the sequence.
+The three relative segment names use independent MPEG-TS timelines,
+so the manifest marks discontinuities and increments their sequence.
+There is no ENDLIST, long polling, external input or adaptive ladder.
+
+Each request checks channel publication and reader access before cache
+lookup. For slow clients, a removed segment remains addressable for
+eight seconds. Older and future numbers return 404 immediately.
+A cache miss encodes 48 synthetic frames with a sequence stripe, shared
+across test channels. Only seven segments of up to 256 KiB each are
+cached in memory. No rolling segment files are created. This bound
+excludes FFmpeg, transient buffers and normal CMS audit records.
+Encoding blocks the local WSGI worker, with a five-second subprocess
+timeout and a retryable 503 response. Already delivered bytes cannot be
+recalled. The Flutter staging path still expects the fixed VOD playlist.
+
+Run `python3 -B window_acceptance.py -v` for clock-controlled loopback
+HTTP and pipe-only decoding. The clock and encoder timeout are injected
+in the test process only. Run `python3 -B hls_acceptance.py -v` to check
+the existing static endpoint.

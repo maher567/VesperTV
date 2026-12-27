@@ -17,7 +17,7 @@ def show(series):
 
 
 @never_cache
-def hub(request, kind, pk=None, skip=0, asset=None, slot=None):
+def hub(request, kind, pk=None, skip=0, asset=None, slot=None, rolling=False):
     if kind == "channel_hls":
         if request.META.get("HTTP_HOST") != f"127.0.0.1:{request.META['SERVER_PORT']}":
             return HttpResponse(status=400)
@@ -40,7 +40,7 @@ def hub(request, kind, pk=None, skip=0, asset=None, slot=None):
         if CLIP is None or not visible.filter(pk=pk).exists():
             return HttpResponse(status=404)
         if kind == "channel_hls":
-            return deliver_hls(request, asset)
+            return deliver_hls(request, asset, rolling=rolling)
         if kind == "channel_source":
             return JsonResponse({"kind": "synthetic-mp4", "path": f"/live/v1/r27-c{pk}.mp4"})
         return deliver(request)
@@ -84,6 +84,9 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("login/", LoginView.as_view(template_name="reader.html")),
     path("logout/", LogoutView.as_view(next_page="/login/")),
+    re_path(r"^live/v1/r27-c(?P<pk>[1-9][0-9]{0,17})/window/"
+            r"(?P<asset>index\.m3u8|(?:0|[1-9][0-9]{0,9})\.ts)\Z",
+            hub, {"kind": "channel_hls", "rolling": True}),
     re_path(r"^live/v1/r27-c(?P<pk>[1-9][0-9]{0,17})/hls/(?P<asset>index\.m3u8|[01]\.ts)\Z",
             hub, {"kind": "channel_hls"}),
     path("live/v1/channels.json", hub, {"kind": "channels"}),
