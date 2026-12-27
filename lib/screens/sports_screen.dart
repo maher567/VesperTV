@@ -159,6 +159,7 @@ class SportsScreen extends StatefulWidget {
       this.home = false,
       this.phoneBar,
       this.service,
+      this.exerciseFallback = false,
       this.initialGameKey,
       this.initialDay});
   final String? initialGameKey;
@@ -168,6 +169,8 @@ class SportsScreen extends StatefulWidget {
 
   /// A supplied service lets navigation tests run without live feeds.
   final SportsService? service;
+  @visibleForTesting
+  final bool exerciseFallback;
 
   @override
   State<SportsScreen> createState() => _SportsScreenState();
@@ -720,7 +723,7 @@ class _SportsScreenState extends State<SportsScreen> with RouteAware {
       });
     }
     final requested = hideEmpty ? _leagues : _shownLeagues;
-    final (dayGames, incomplete) = widget.service == null
+    final (dayGames, incomplete) = widget.service == null || widget.exerciseFallback
         ? await _service.screenSchedule(requested, day)
         : (await _service.gamesForDay(requested, day), false);
     if (!mounted ||
@@ -825,7 +828,7 @@ class _SportsScreenState extends State<SportsScreen> with RouteAware {
       }
     }
     // Team ranks beside the names, from the cached standings tables.
-    unawaited(SportsRanks.ensure(games.map((g) => g.league)).then((changed) {
+    unawaited(SportsRanks.ensure(games.map((g) => g.league), service: _service).then((changed) {
       if (changed && mounted) setState(() {});
     }));
     await _rematch(token: token, quiet: silent);

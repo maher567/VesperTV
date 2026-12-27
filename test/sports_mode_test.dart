@@ -36,6 +36,7 @@ import 'package:nox_iptv/services/epg_service.dart';
 import 'package:nox_iptv/services/playback_service.dart';
 import 'package:nox_iptv/services/playlist_manager.dart';
 import 'package:nox_iptv/services/sports_service.dart';
+import 'package:nox_iptv/services/sports_db_source.dart';
 import 'package:nox_iptv/services/sports_channel_matcher.dart';
 import 'package:nox_iptv/services/goals_alerts.dart';
 import 'package:nox_iptv/services/game_reminders.dart';
@@ -202,6 +203,50 @@ class _Feed extends SportsService {
       null;
 }
 
+const _football = ['eng.1', 'esp.1', 'ger.1', 'ita.1', 'fra.1'];
+
+class _CardFeed extends SportsService {
+  _CardFeed(super.client, this.queue) : super.forTesting();
+  final Zone queue;
+  int loads = 0, finished = 0;
+  final day = DateTime(2025, 2, 10);
+
+  @override
+  Future<(List<SportsGame>, bool)> screenSchedule(
+    List<SportsLeague> leagues,
+    DateTime date,
+  ) async {
+    loads++;
+    final result = await queue.run(() => super.screenSchedule(leagues, date));
+    finished++;
+    return result;
+  }
+
+  @override
+  bool hasReliableSchedule(SportsLeague league, DateTime date) => loads == 1;
+
+  @override
+  Future<List<SportsGame>> gamesForDay(
+    List<SportsLeague> leagues,
+    DateTime date,
+  ) async {
+    if (date != day) throw StateError('Unexpected local date');
+    if (loads == 1) {
+      return [
+        if (leagues.single.id == 'nhl')
+          _game(100, GameState.live, start: day.add(const Duration(hours: 1))),
+      ];
+    }
+    return super.gamesForDay(leagues, date);
+  }
+
+  @override
+  Future<SportsGameSummary?> gameSummary(
+    SportsGame game, {
+    bool fresh = false,
+  }) async => null;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late _Storage storage;
@@ -270,7 +315,7 @@ void main() {
       Size size = const Size(960, 540),
       double scale = 1,
       NavigatorObserver? observer,
-      _Feed? feed,
+      SportsService? feed,
       String? initialGameKey,
       DateTime? initialDay}) async {
     tester.view.physicalSize = size;
@@ -310,6 +355,7 @@ void main() {
                   home: true,
                   initialGameKey: initialGameKey,
                   initialDay: initialDay,
+                  exerciseFallback: feed is _CardFeed,
                   service: feed ??
                       _Feed(games ??
                           [
@@ -668,6 +714,124 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     await disposePage(tester);
+  });
+
+  testWidgets('card fallback: covered route, 429, return and dispose', (
+    tester,
+  ) async {
+    final backup = <Uri>[];
+    var primary = 0;
+    final gate = Completer<http.Response>();
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('/eventsday.php')) {
+        backup.add(request.url);
+        if (backup.length == 1) return gate.future;
+        return http.Response('{"events":[]}', 200);
+      }
+      if (request.url.path.endsWith('/scoreboard')) primary++;
+      return http.Response('', 503);
+    });
+    addTearDown(client.close);
+    final feed = _CardFeed(
+      client,
+      SportsDbSource.withTestQueue(
+        tester.binding.clock.now,
+        () => Zone.current,
+      ),
+    );
+    await storage.setSportsLeagues(['nhl', ..._football]);
+    await storage.setSportsAddedLeagues(_football);
+    await storage.setSportsHideEmptyLeagues(true);
+    await open(
+      tester,
+      feed: feed,
+      initialDay: feed.day,
+      initialGameKey: 'nhl:game100',
+    );
+    final card = find.byWidgetPredicate(
+      (w) =>
+          w is InkWell && w.focusNode?.debugLabel == 'sports-card-nhl:game100',
+    );
+    expect(card, findsOneWidget);
+    tester.widget<InkWell>(card).focusNode!.requestFocus();
+    await tester.pump();
+    await press(tester, LogicalKeyboardKey.select);
+    expect(find.byType(Dialog), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    final nav = Navigator.of(tester.element(card));
+    unawaited(
+      nav.push(MaterialPageRoute<void>(builder: (_) => const Scaffold())),
+    );
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 61));
+    expect(feed.loads, 1);
+    nav.pop();
+    await tester.pumpAndSettle();
+    expect(feed.loads, 2);
+    expect(primary, 18);
+    final days = SportsService.sportsDbDatesFor(feed.day);
+    final burst = days.length == 2 ? 6 : 5;
+    expect(backup, hasLength(burst));
+    gate.complete(http.Response('', 429, headers: {'retry-after': '90'}));
+    await tester.pump(const Duration(seconds: 4));
+    expect(feed.finished, 2);
+    expect(card, findsOneWidget);
+    await tester.pump(const Duration(seconds: 30));
+    expect(feed.loads, 3);
+    expect(feed.finished, 3);
+    expect(backup, hasLength(burst));
+    expect(card, findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 31));
+    expect(feed.loads, 3);
+    L10n.code = 'ar';
+    await open(
+      tester,
+      feed: feed,
+      initialDay: feed.day,
+      initialGameKey: 'nhl:game100',
+    );
+    expect(feed.loads, 4);
+    expect(backup, hasLength(burst));
+    expect(
+      find.text('تعذر تحميل بعض النتائج. تحقق من الاتصال.'),
+      findsOneWidget,
+    );
+    await tester.pump(const Duration(seconds: 30));
+    expect(feed.loads, 5);
+    expect(feed.finished, 5);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  });
+
+  testWidgets('card fallback: no dispatch after the ten second deadline', (
+    tester,
+  ) async {
+    final starts = <Uri>[];
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('/eventsday.php')) {
+        starts.add(request.url);
+        return http.Response('{"events":[]}', 200);
+      }
+      return http.Response('', 503);
+    });
+    addTearDown(client.close);
+    final service = SportsService.forTesting(client);
+    final day = DateTime(2025, 2, 10);
+    final work = SportsDbSource.withTestQueue(
+      tester.binding.clock.now,
+      () => service.screenSchedule([
+        for (final id in _football) sportsLeagueById(id)!,
+      ], day),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 10));
+    expect((await work).$2, isTrue);
+    final atDeadline = starts.length;
+    await tester.pump(const Duration(seconds: 7));
+    expect(atDeadline, SportsService.sportsDbDatesFor(day).length == 2 ? 8 : 5);
+    expect(starts, hasLength(atDeadline));
   });
 
   testWidgets('first OK without a match offers the existing game menu',

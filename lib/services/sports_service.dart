@@ -186,6 +186,7 @@ class SportsService {
     'eng.1': 4328, 'esp.1': 4335, 'ger.1': 4331,
     'ita.1': 4332, 'fra.1': 4334,
   };
+  static const _backupTimeout = Duration(seconds: 10);
   final _backupDays = <String, (DateTime, Future<List<SportsGame>>)>{};
 
   Future<List<SportsGame>> _backupDay(
@@ -195,7 +196,8 @@ class SportsService {
     _backupDays.removeWhere((_, v) => now.difference(v.$1).inMinutes >= 3);
     return (_backupDays[key] ??= (now, () async {
       final uri = SportsDbSource.footballDay(id, date);
-      final response = await SportsDbSource.get(_client, uri);
+      final response = await SportsDbSource.get(_client, uri,
+          startWithin: _backupTimeout);
       if (response.statusCode != 200) throw Exception('Schedule unavailable');
       final data = jsonDecode(response.body);
       if (data is! Map || !data.containsKey('events')) {
@@ -237,7 +239,7 @@ class SportsService {
       await Future.wait(sportsDbDatesFor(day).reversed.map((date) async {
         try {
           final games = await _backupDay(league, id, date)
-              .timeout(const Duration(seconds: 10));
+              .timeout(_backupTimeout);
           for (final game in games) {
             final t = game.start.toLocal();
             if (t.year == day.year && t.month == day.month && t.day == day.day) {

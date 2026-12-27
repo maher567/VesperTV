@@ -28,7 +28,7 @@ class SportsRanks {
 
   /// Loads the tables of [leagues] not loaded in the last 15 minutes.
   /// True when a rank was added or changed (the caller repaints).
-  static Future<bool> ensure(Iterable<SportsLeague> leagues) async {
+  static Future<bool> ensure(Iterable<SportsLeague> leagues, {SportsService? service}) async {
     final now = DateTime.now();
     final todo = {
       for (final l in leagues)
@@ -46,7 +46,7 @@ class SportsRanks {
     var changed = false;
     await Future.wait([
       for (final l in todo)
-        SportsService.instance.standings(l).then((table) {
+        (service ?? SportsService.instance).standings(l).then((table) {
           for (final group in table?.groups ?? const <SportsStandingGroup>[]) {
             for (final row in group.rows) {
               final key = '${l.id}|${row.team.id}';

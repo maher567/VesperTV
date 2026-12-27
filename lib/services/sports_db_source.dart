@@ -43,9 +43,10 @@ class SportsDbSource {
   static T withTestQueue<T>(DateTime Function() now, T Function() body) =>
       runZoned(body, zoneValues: {_testKey: _SportsBucket(now)});
 
-  static Future<http.Response> get(http.Client client, Uri url) =>
+  static Future<http.Response> get(http.Client client, Uri url,
+          {Duration? startWithin}) =>
       (kDebugMode ? (Zone.current[_testKey] as _SportsBucket?) ?? _shared : _shared)
-          .get(client, url);
+          .get(client, url, startWithin);
 
   static Uri footballDay(int id, DateTime utcDate) =>
       Uri.parse('$_base/eventsday.php?d=${_date(utcDate)}&l=$id');
@@ -443,12 +444,17 @@ class _SportsBucket {
 
   /// GET through the rate-limit bucket. While TheSportsDB says to wait
   /// (`Retry-After`), fails at once so callers keep their cached data.
-  Future<http.Response> get(http.Client client, Uri url) {
-    final turn = _queue.then((_) => _takeToken());
+  Future<http.Response> get(http.Client client, Uri url, Duration? startWithin) {
+    final deadline = startWithin == null ? null : _now().add(startWithin);
+    final turn = _queue.then((_) => _takeToken(deadline));
     _queue = turn.catchError((_) {});
     return turn.then((_) async {
       // A previous request may have returned 429 during the refill delay.
       _checkBlock();
+      // A delayed timer can resume after the caller's deadline.
+      if (deadline != null && !_now().isBefore(deadline)) {
+        throw TimeoutException('Schedule queue expired');
+      }
       final response =
           await client.get(url).timeout(const Duration(seconds: 15));
       if (response.statusCode == 429) {
@@ -467,15 +473,20 @@ class _SportsBucket {
     }
   }
 
-  Future<void> _takeToken() async {
+  Future<void> _takeToken(DateTime? deadline) async {
     _checkBlock();
     final now = _now();
     _tokens = (_tokens +
             now.difference(_tokensAt).inMilliseconds / _refill.inMilliseconds)
         .clamp(0, _burst.toDouble());
     _tokensAt = now;
+    final wait = _tokens < 1 ? _refill * (1 - _tokens) : Duration.zero;
+    // Future.timeout does not cancel queued work. Skip impossible starts
+    // without consuming a token or scheduling an unused refill timer.
+    if (deadline != null && !now.add(wait).isBefore(deadline)) {
+      throw TimeoutException('Schedule queue expired');
+    }
     if (_tokens < 1) {
-      final wait = _refill * (1 - _tokens);
       await Future<void>.delayed(wait);
       _tokens = 1;
       _tokensAt = _now();
