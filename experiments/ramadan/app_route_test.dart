@@ -46,7 +46,8 @@ void main() {
       'experiments/ramadan/reader_scenario.py',
       if (Platform.environment['R27_TEST_POSTGRES'] == '1') '--postgres'
     ], environment: {
-      'R27_VIDEO': '1'
+      'R27_VIDEO': '1',
+      'R27_LARGE_CLIP': '1',
     });
     server.stderr.transform(utf8.decoder).listen(stderr.write);
     lines = StreamIterator(
@@ -191,9 +192,8 @@ void main() {
                           files.add(file);
                           valid = file.isAbsolute &&
                               file.parent.parent.path == temp.path &&
-                              file.lengthSync() > 1024 &&
-                              String.fromCharCodes(
-                                      file.readAsBytesSync(), 4, 8) ==
+                              file.lengthSync() > 1024 * 1024 &&
+                              String.fromCharCodes(header(file), 4, 8) ==
                                   'ftyp';
                           return _Clip(file, false);
                         })),
@@ -376,12 +376,17 @@ class _Platform extends VideoPlayerPlatform {
   Future<void> dispose(int id) async {}
 }
 
+List<int> header(File file) {
+  final input = file.openSync();
+  try {
+    return input.readSync(8);
+  } finally {
+    input.closeSync();
+  }
+}
+
 class _Clip extends VideoPlayerHdrController {
-  _Clip(this.file, this.fail)
-      : bytes = file.readAsBytesSync(),
-        super.file(file);
-  final File file;
-  final List<int> bytes;
+  _Clip(super.file, this.fail) : super.file();
   final bool fail;
   bool closed = false;
   @override

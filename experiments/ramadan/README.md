@@ -23,7 +23,7 @@ flutter test --no-pub --dart-define=VESPER_ALPHA=true --dart-define=VESPER_LOCAL
 The widget harness uses the app route in a minimal MaterialApp, a random
 loopback port, an ephemeral SQLite database and random credentials via stdin.
 It exercises Django admin publishing and withdrawal, permission loss, CSRF,
-the ArchiveApiService catalog and a generated silent four-second MP4.
+the ArchiveApiService catalog and a generated silent eight-second MP4 over 1 MiB.
 It substitutes a controller at the Android decoder boundary. It does not
 boot the full application or establish device playback.
 
@@ -50,8 +50,16 @@ The endpoint is HTTP on 127.0.0.1 only. Trust the local process and use no
 real credentials. Restart invalidates signed sessions.
 
 The app keeps session cookies in memory and passes only a local file to
-the isolated P1 player. The 1 MiB limit and full buffering are for this
-synthetic fixture only. Withdrawal blocks new requests, cannot recall bytes
+the isolated P1 player. The preview requests sequential HTTP ranges up
+to 64 KiB, requiring a matching 206, byte positions, stable total, MP4 type,
+ftyp signature and exact lengths. Each stream chunk is written to disk
+before consuming the next. This removes the full-file Dart buffer, without
+bounding OS, decoder or networking memory. The disk cap is 25 windows
+(1,638,400 bytes), the smallest whole number covering the measured
+1,600,028-byte synthetic fixture. An encoder producing more fails closed.
+Playback waits for the complete file. No relay, credentials or network URL
+are passed to the player. This assumes the immutable synthetic clip only.
+Each new range rechecks access. Withdrawal blocks new requests, cannot recall bytes
 already delivered, and is reflected on refresh. Normal exit removes temporary
 files, process termination may leave cache files. Production requires a
 separate transport, identity, revocation and streaming design.
@@ -154,8 +162,10 @@ production database or revocation of already buffered media is exercised.
 Run `python3 -B range_acceptance.py -v` here in the Django environment
 with FFmpeg and libx264 installed. The test uses a disposable SQLite database,
 loopback HTTP and generated credentials. It sets `R27_LARGE_CLIP=1` alongside
-`R27_VIDEO=1` for the server-only >1 MiB case, then checks the default small
-MP4 on a fresh server. Leave the large flag unset for Flutter.
+`R27_VIDEO=1` for the >1 MiB case, then checks the default small
+MP4 on a fresh server. The route harness enables the same large fixture.
+For focused client validation run from the project root:
+`flutter test --no-pub experiments/ramadan/clip_range_test.dart`.
 
 The local WSGI server generates one silent fragmented MP4 into a private
 temporary file at startup. It keeps the file until process exit and reads

@@ -92,7 +92,7 @@ if __name__ == "__main__":
     os.chdir(Path(__file__).parent)
     os.umask(0o077)
     for key in list(os.environ):
-        if key.startswith(("PG", "DJANGO_")) or (key.startswith("R27_") and key != "R27_VIDEO"):
+        if key.startswith(("PG", "DJANGO_")) or (key.startswith("R27_") and key not in ("R27_VIDEO", "R27_LARGE_CLIP")):
             del os.environ[key]
     if sys.argv[1:] == ["--postgres"]:
         from postgres_acceptance import cluster

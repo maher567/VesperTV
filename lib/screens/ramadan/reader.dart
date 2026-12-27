@@ -18,12 +18,16 @@ class ReaderSession extends http.BaseClient {
   bool closed = false;
 
   Future<HttpClientResponse> _request(Uri uri,
-      [Map<String, String>? form]) async {
+      [Map<String, String>? form, String? range]) async {
     if (closed || uri.origin != base.origin || uri.userInfo.isNotEmpty) {
       throw StateError('Unexpected origin');
     }
     final req = await _io.openUrl(form == null ? 'GET' : 'POST', uri);
     req.followRedirects = false;
+    if (range != null) {
+      req.headers.set('Range', range);
+      req.headers.set('Accept-Encoding', 'identity');
+    }
     for (final c in _jar.entries) {
       req.cookies.add(Cookie(c.key, c.value));
     }
@@ -82,7 +86,7 @@ class ReaderSession extends http.BaseClient {
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     if (request.method != 'GET') throw StateError('Read only');
-    final res = await _request(request.url);
+    final res = await _request(request.url, null, request.headers['range']);
     if (res.statusCode == 401 || res.statusCode == 403 || res.isRedirect) {
       await res.drain<void>();
       if (!closed) {
@@ -93,7 +97,11 @@ class ReaderSession extends http.BaseClient {
     }
     return http.StreamedResponse(res, res.statusCode,
         request: request,
-        headers: {'content-type': res.headers.contentType?.mimeType ?? ''});
+        contentLength: res.contentLength < 0 ? null : res.contentLength,
+        headers: {
+          'content-type': res.headers.contentType?.mimeType ?? '',
+          'content-range': res.headers.value('content-range') ?? '',
+        });
   }
 
   @override
