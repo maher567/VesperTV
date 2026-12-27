@@ -294,3 +294,19 @@ Run the CMS channels Flutter command above with the name filter
 `'CMS channels|CSRF enforced'` and run
 `flutter test --no-pub experiments/ramadan/channel_hls_test.dart` for
 malformed inputs. The route harness enables the server fixture itself.
+
+### Editor desk
+
+After the existing migrations and local account setup, sign in through
+`/admin/` as the editor and choose لوحة التحرير. The read-only
+`/admin/desk/` requires active staff with series and episode change
+permissions. Channel totals and links also require channel change
+permission. Existing admin forms still handle all mutations.
+
+Counts cover all rows at page refresh. Episode drafts have no release,
+scheduled times are in the future, and publication starts at the UTC
+release instant irrespective of advance announcement. The desk shows
+up to eight episodes per filter, six newest series with available episode
+counts, and the first six channels in display order. Follow list links
+for the full collections. Run `python3 -B desk_acceptance.py -v` for
+the disposable SQLite and loopback HTTP checks.

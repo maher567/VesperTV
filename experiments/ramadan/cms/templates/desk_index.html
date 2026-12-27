@@ -1,0 +1,7 @@
+{% extends "admin/index.html" %}
+{% block content %}
+{% if perms.cms.change_series and perms.cms.change_episode %}
+<p><a class="button" href="{% url 'desk' %}">لوحة التحرير</a></p>
+{% endif %}
+{{ block.super }}
+{% endblock %}

@@ -5,6 +5,7 @@ from django.http import HttpResponse, JsonResponse
 from django.urls import path, re_path
 from django.views.decorators.cache import never_cache
 from adapter import MANIFEST, silence
+from .desk import desk
 from .clip import CLIP, deliver
 from .hls import deliver_hls
 from .models import Audit, Episode, LiveChannel, Series
@@ -69,6 +70,7 @@ def hub(request, kind, pk=None, skip=0, asset=None):
 
 EXT = "mp4" if CLIP is not None else "wav"
 urlpatterns = [
+    path("admin/desk/", admin.site.admin_view(desk), name="desk"),
     path("admin/", admin.site.urls),
     path("login/", LoginView.as_view(template_name="reader.html")),
     path("logout/", LogoutView.as_view(next_page="/login/")),

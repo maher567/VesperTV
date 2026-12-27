@@ -4,6 +4,7 @@ from django.utils import timezone
 from .models import Audit, Episode, LiveChannel, Series
 
 admin.site.site_header = "تحرير رمضان · محلي"
+admin.site.index_template = "desk_index.html"
 
 
 class Editorial(admin.ModelAdmin):

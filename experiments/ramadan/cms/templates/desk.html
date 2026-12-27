@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>لوحة التحرير · VesperTV</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b1320;color:#f5f6fb;font:16px/1.65 Tahoma,Arial,sans-serif}
+main{width:min(1180px,94%);margin:24px auto}
+header,article,section{border:1px solid #2b394d;border-radius:20px;padding:20px;background:#131f31}
+header{background:radial-gradient(circle at 14% 160%,#316761,transparent 47%),linear-gradient(115deg,#183947,#19273e);padding:24px 30px}
+h1,h2,p{margin:0}h1{font-size:clamp(27px,4vw,40px)}h2{font-size:21px}
+a{color:#94ebd5;text-decoration:none;display:inline-block;padding:6px 4px;overflow-wrap:anywhere}
+a:hover{text-decoration:underline}a:focus-visible{outline:3px solid #ffd583;outline-offset:3px;border-radius:6px}
+nav,.line,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.line,.row{justify-content:space-between}
+.row{border-top:1px solid #2b394d;padding:10px 0}
+small,p,time{color:#bbcadb;font-size:14px}
+nav{margin:16px 0}
+nav a,.action{padding:9px 17px;border-radius:12px;background:#23344c;color:white}
+nav a[aria-current],.action{background:#95ead4;color:#082823;font-weight:bold}
+.grid,aside{display:grid;gap:16px;align-items:start}
+.grid{grid-template-columns:minmax(0,1.8fr) minmax(0,1fr);margin-top:16px}
+aside{grid-template-columns:minmax(0,1fr)}
+.row a{color:white;min-width:0;flex:1 1 150px}
+small{display:block;overflow-wrap:anywhere}
+em{font:14px Tahoma,Arial,sans-serif;padding:6px 11px;border-radius:30px;background:#2a384e;color:#d4dfed}
+.on{color:#9cf2d4;background:#163f3c}.soon{color:#ffdb9a;background:#483924}
+bdi{color:#9ff3df;letter-spacing:1px}
+@media(max-width:760px){.grid{grid-template-columns:100%}header,article,section{padding:14px}nav a{padding:8px 12px}}
+</style>
+<main>
+<header>
+<div class="line"><bdi>VesperTV</bdi><a href="{% url 'admin:index' %}">إدارة المحتوى ←</a></div>
+<div class="line"><h1>لوحة التحرير</h1>
+{% if perms.cms.add_episode %}<a class="action" href="{% url 'admin:cms_episode_add' %}">＋ إضافة حلقة</a>{% endif %}</div>
+<p>حالة النشر عند تحديث الصفحة · <time dir="ltr">{{ instant|date:"Y-m-d H:i" }} UTC</time></p>
+</header>
+<div class="grid">
+<article>
+<div class="line"><h2>الحلقات</h2><a href="{% url 'admin:cms_episode_changelist' %}">جميع الحلقات ←</a></div>
+<nav aria-label="تصفية الحلقات">
+<a href="{% url 'desk' %}" {% if not selected %}aria-current="page"{% endif %}>الكل · {{ total }}</a>
+{% for key,label,count in filters %}
+<a href="?state={{ key }}" {% if selected == key %}aria-current="page"{% endif %}>{{ label }} · {{ count }}</a>
+{% endfor %}
+</nav>
+<p>{% if selected == 'scheduled' %}أقرب ٨ مواعيد{% else %}آخر ٨ حلقات مضافة{% endif %} · التوقيت العالمي UTC</p>
+{% for e in episodes %}
+<div class="row">
+<a href="{% url 'admin:cms_episode_change' e.pk %}">{{ e.title }}<small>{{ e.series.name }} · الموسم {{ e.season }} · الحلقة {{ e.number }}</small></a>
+{% if e.release %}<time dir="ltr">{{ e.release|date:"Y-m-d H:i" }}</time>{% endif %}
+{% if not e.release %}<em>مسودة</em>{% elif e.release > instant %}<em class="soon">مجدول{% if e.announce %} · مُعلن{% endif %}</em>{% else %}<em class="on">منشور</em>{% endif %}
+</div>
+{% empty %}<p>لا توجد حلقات مطابقة.</p>{% endfor %}
+</article>
+<aside>
+<section>
+<div class="line"><h2>المسلسلات · {{ series_count }}</h2>{% if perms.cms.add_series %}<a href="{% url 'admin:cms_series_add' %}">＋ مسلسل</a>{% endif %}</div>
+{% for s in series %}<div class="row"><a href="{% url 'admin:cms_series_change' s.pk %}">{{ s.name }}</a><small>حلقات متاحة · {{ s.visible }}</small></div>{% empty %}<p>لا توجد مسلسلات.</p>{% endfor %}
+<a href="{% url 'admin:cms_series_changelist' %}">جميع المسلسلات ←</a>
+</section>
+{% if perms.cms.change_livechannel %}
+<section>
+<div class="line"><h2>القنوات · {{ channel_count }}</h2>{% if perms.cms.add_livechannel %}<a href="{% url 'admin:cms_livechannel_add' %}">＋ قناة</a>{% endif %}</div>
+<p>قنوات منشورة · {{ published }}</p>
+{% for c in channels %}<div class="row"><a href="{% url 'admin:cms_livechannel_change' c.pk %}">{{ c.name }}<small>{{ c.group }} · الترتيب {{ c.position }}</small></a>
+{% if c.published %}<em class="on">منشورة</em>{% else %}<em>مسودة</em>{% endif %}</div>{% endfor %}
+<a href="{% url 'admin:cms_livechannel_changelist' %}">جميع القنوات ←</a>
+</section>
+{% endif %}
+</aside>
+</div>
+</main>
+</html>
