@@ -227,3 +227,26 @@ the rows and effective permissions, checking that neither episode was
 announced. The local WSGI server then uses this same database for the
 reader edit denial, editor announcement, time boundary and Flutter journey.
 This is a forward migration test, not a production migration or rollback.
+
+### Local synthetic channels (0003)
+
+Use the private demo database and editor/reader accounts above. Run
+`python3 manage.py migrate`, then explicitly opt in with
+`python3 accounts.py --channels`. Migration alone grants no channel access.
+Start `R27_VIDEO=1 python3 manage.py serve` on loopback. In Django admin,
+open قنوات تجريبية, enter a name, group and positive position, and save.
+Check منشورة to publish or clear it to withdraw. There is no URL field.
+
+Using the same local non-staff reader session with both cms.watch and
+cms.watch_channels, GET /live/v1/channels.json returns a channels array
+of id, name, group and position sorted by position then primary key.
+For an example id r27-c1, GET /live/v1/r27-c1/source.json returns
+`{"kind":"synthetic-mp4","path":"/live/v1/r27-c1.mp4"}`. Only use the
+matching relative path on the pinned origin. Each media request rechecks
+access and publication. Missing, unpublished or video-disabled sources
+return 404. Missing permission returns 403. Refresh the index after edits.
+
+Run `python3 -B channel_acceptance.py -v` with the PostgreSQL 17 and FFmpeg
+prerequisites above. This checks the populated upgrade and loopback HTTP.
+All channels share the generated silent file. No Flutter channel adapter,
+live encoder, HLS or device playback is included in this contract.
