@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils.timezone import now
 from django.core.validators import MinValueValidator
@@ -57,6 +58,39 @@ class Audit(models.Model):
 
 
 class LiveChannel(models.Model):
+    GENERATED = "r27-testsrc-v1"
+    provenance = models.CharField("منشأ المادة", max_length=24, blank=True,
+        choices=[(GENERATED, "نمط اختبار صامت مولّد محليًا بواسطة المشروع")])
+    starts = models.DateTimeField("بداية الإتاحة UTC", null=True, blank=True)
+    ends = models.DateTimeField("نهاية الإتاحة UTC (غير مشمولة)", null=True, blank=True)
+
+    def clean(self):
+        super().clean()
+        if self.published and (self.provenance != self.GENERATED or not self.starts or not self.ends):
+            raise ValidationError("يتطلب النشر توثيق المنشأ وتحديد بداية الإتاحة ونهايتها.")
+        if self.starts and self.ends and self.ends <= self.starts:
+            raise ValidationError("يجب أن تسبق بداية الإتاحة نهايتها.")
+
+    @classmethod
+    def visible(cls):
+        instant = now()
+        return cls.objects.filter(published=True, provenance=cls.GENERATED,
+                                  starts__lte=instant, ends__gt=instant)
+
+    def availability(self):
+        if self.provenance != self.GENERATED:
+            return "المنشأ غير موثّق"
+        if not self.starts or not self.ends or self.ends <= self.starts:
+            return "فترة الإتاحة غير صالحة"
+        instant = now()
+        if instant < self.starts:
+            return "لم تبدأ الإتاحة"
+        if instant >= self.ends:
+            return "انتهت الإتاحة"
+        return "متاحة" if self.published else "مسودة"
+
+    availability.short_description = "الإتاحة"
+
     name = models.CharField("اسم القناة", max_length=120)
     group = models.CharField("المجموعة", max_length=80)
     position = models.PositiveIntegerField("ترتيب العرض", validators=[MinValueValidator(1)])

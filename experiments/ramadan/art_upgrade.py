@@ -69,9 +69,14 @@ class Upgrade(UploadChecks, unittest.TestCase):
             edit("/admin/cms/episode/add/", 302, **draft)
             edit("/admin/cms/episode/add/", 302, **dict(draft, number=2, title="الأفق",
                  release_0="2099-01-01", release_1="12:00:00", announce="on"))
-            for n, name in enumerate(("ليل", "نهار"), 1):
-                edit("/admin/cms/livechannel/add/", 302, name=name, position=n, group="سماء",
-                     _save="save", **({"published": "on"} if n == 1 else {}))
+        # Current channel forms need 0005. Seed the exact historical schema.
+        old = MigrationExecutor(connection).loader.project_state([("cms", "0003_livechannel")]).apps
+        actor = accounts.User.objects.get(username="editor")
+        for n, name in enumerate(("ليل", "نهار"), 1):
+            row = old.get_model("cms", "LiveChannel").objects.create(
+                name=name, position=n, group="سماء", published=n == 1)
+            old.get_model("cms", "Audit").objects.create(
+                actor=actor.pk, target=row.pk, action="livechannel.create")
         before = snapshot("r27_test")
         self.assertEqual([len(before[k]) for k in ("roles", "series", "episodes", "channels", "audit")],
                          [2, 1, 2, 2, 5])
@@ -80,12 +85,17 @@ class Upgrade(UploadChecks, unittest.TestCase):
         self.assertIn(("cms", "0004_seriesart"), MigrationExecutor(connection).loader.applied_migrations)
         self.assertEqual(before, snapshot("r27_test"))
         self.assertEqual(snapshot("r27_test", art=True)["art"], [])
+        call_command("migrate", "cms", "0005", interactive=False, verbosity=0)
         connection.close()
 
         with server("r27_test") as base:
             editor = Browser(base).login("editor", keys[0])
             reader = Browser(base).login("reader", keys[1])
             self.assertEqual(len(reader.read("/schedule.json")["slots"]), 1)
+            self.assertEqual(reader.read("/live/v1/channels.json")["channels"], [])
+            from acceptance import PATTERN
+            editor.request("/admin/cms/livechannel/1/change/", 302, name="ليل", position=1,
+                           group="سماء", published="on", _save="save", **PATTERN)
             self.assertEqual([c["name"] for c in reader.read("/live/v1/channels.json")["channels"]], ["ليل"])
             self.post(reader, "cover", sample("cover"), 302)
             self.post(editor, "cover", b"<svg/>", 400)

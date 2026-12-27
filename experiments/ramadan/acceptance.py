@@ -29,6 +29,11 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
+# Explicit attestation only for this project's generated test patterns.
+PATTERN = dict(provenance="r27-testsrc-v1", starts_0="2000-01-01", starts_1="00:00:00",
+               ends_0="2099-01-01", ends_1="00:00:00")
+
+
 class Browser:
     def __init__(self, base):
         self.base = base

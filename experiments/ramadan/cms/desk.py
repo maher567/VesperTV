@@ -40,5 +40,5 @@ def desk(request):
     if request.user.has_perm("cms.change_livechannel"):
         channels = LiveChannel.objects.all()
         data.update(channels=channels[:6], channel_count=channels.count(),
-                    published=channels.filter(published=True).count())
+                    published=channels.filter(published=True).count(), available=LiveChannel.visible().count())
     return render(request, "desk.html", data)

@@ -63,9 +63,9 @@ bdi{color:#9ff3df;letter-spacing:1px}
 {% if perms.cms.change_livechannel %}
 <section>
 <div class="line"><h2>القنوات · {{ channel_count }}</h2>{% if perms.cms.add_livechannel %}<a href="{% url 'admin:cms_livechannel_add' %}">＋ قناة</a>{% endif %}</div>
-<p>قنوات منشورة · {{ published }}</p>
+<p>قنوات منشورة · {{ published }} · متاحة الآن · {{ available }}</p>
 {% for c in channels %}<div class="row"><a href="{% url 'admin:cms_livechannel_change' c.pk %}">{{ c.name }}<small>{{ c.group }} · الترتيب {{ c.position }}</small></a>
-{% if c.published %}<em class="on">منشورة</em>{% else %}<em>مسودة</em>{% endif %}</div>{% endfor %}
+{{ c.availability }} {% if c.published %}<em class="on">منشورة</em>{% else %}<em>مسودة</em>{% endif %}</div>{% endfor %}
 <a href="{% url 'admin:cms_livechannel_changelist' %}">جميع القنوات ←</a>
 </section>
 {% endif %}

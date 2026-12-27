@@ -32,7 +32,7 @@ def hub(request, kind, pk=None, skip=0, asset=None, slot=None, rolling=False):
         if not user.has_perm("cms.watch_channels"):
             Audit.objects.create(actor=user.pk, action="denied." + kind)
             return HttpResponse(status=403)
-        visible = LiveChannel.objects.filter(published=True)
+        visible = LiveChannel.visible()
         if kind == "channels":
             return JsonResponse({"channels": [
                 dict(id=f"r27-c{row.pk}", name=row.name, group=row.group, position=row.position)

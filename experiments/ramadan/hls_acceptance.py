@@ -10,7 +10,7 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request
 
-from acceptance import Browser, server
+from acceptance import PATTERN, Browser, server
 
 ROOT = "/live/v1/r27-c1/hls/"
 ASSETS = ("index.m3u8", "0.ts", "1.ts")
@@ -37,7 +37,7 @@ class ChannelHLS(unittest.TestCase):
         base = self.enterContext(server(db))
         editor = Browser(base).login("editor", passwords[0])
         reader = Browser(base).login("reader", passwords[1])
-        draft = dict(name="قمر", group="تجربة", position=1, _save="save")
+        draft = dict(**PATTERN, name="قمر", group="تجربة", position=1, _save="save")
         edit = "/admin/cms/livechannel/1/change/"
         editor.request("/admin/cms/livechannel/add/", 302, **draft)
         self.blocked(reader, 404)

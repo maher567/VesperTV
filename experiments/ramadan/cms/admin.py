@@ -40,5 +40,5 @@ class EpisodeAdmin(Editorial):
 
 @admin.register(LiveChannel)
 class LiveChannelAdmin(Editorial):
-    list_display = ("id", "name", "group", "position", "published")
+    list_display = ("id", "name", "group", "position", "published", "availability")
     list_filter = ("published", "group")

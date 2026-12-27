@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
-from acceptance import Browser, EDIT, server
+from acceptance import PATTERN, Browser, EDIT, server
 
 
 @contextmanager
@@ -116,7 +116,7 @@ def run(db, schedule=False, window=False):
                     for title, group, position, published in [
                             ("شروق", "طبيعة", 20, True), ("قمر", "سماء", 10, True),
                             ("مسودة مخفية", "سرية", 1, False)]:
-                        fields = dict(name=title, group=group, position=position, _save="save")
+                        fields = dict(**PATTERN, name=title, group=group, position=position, _save="save")
                         if published:
                             fields["published"] = "on"
                         editor.request("/admin/cms/livechannel/add/", 302, **fields)

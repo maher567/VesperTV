@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 from pathlib import Path
 from threading import Thread
@@ -13,7 +14,7 @@ from time import perf_counter
 from unittest.mock import patch
 from urllib.request import Request
 
-from acceptance import Browser
+from acceptance import PATTERN, Browser
 
 ROOT = "/live/v1/r27-c1/window/"
 INDEX = ROOT + "index.m3u8"
@@ -25,6 +26,13 @@ class Window(unittest.TestCase):
     def setUpClass(cls):
         directory = cls.enterClassContext(tempfile.TemporaryDirectory())
         os.environ["R27_DB"] = str(Path(directory) / "window.sqlite3")
+        subprocess.run([sys.executable, "manage.py", "migrate", "cms", "0004", "-v0"], check=True)
+        import sqlite3
+        from contextlib import closing
+        with closing(sqlite3.connect(os.environ["R27_DB"])) as db:
+            db.execute('INSERT INTO cms_livechannel (name,"group",position,published) VALUES (?,?,1,1)',
+                       ("قديم", "تجربة"))
+            db.commit()
         subprocess.run([sys.executable, "manage.py", "migrate", "--noinput", "-v0"], check=True)
         import accounts
         from django.core.wsgi import get_wsgi_application
@@ -45,13 +53,47 @@ class Window(unittest.TestCase):
         cls.addClassCleanup(server.shutdown)
         cls.base = f"http://127.0.0.1:{server.server_port}"
         cls.editor = Browser(cls.base).login("editor", cls.keys[0])
-        cls.form = dict(name="موج", group="تجربة", position=1, _save="save")
-        cls.editor.request("/admin/cms/livechannel/add/", 302, **cls.form)
+        cls.form = dict(**PATTERN, name="موج", group="تجربة", position=1, _save="save")
+        from cms.models import LiveChannel
+        legacy = LiveChannel.objects.get(pk=1)
+        if not legacy.published or legacy.name != "قديم" or legacy.provenance or legacy.starts or legacy.ends:
+            raise AssertionError("Migration changed legacy publication or inferred rights")
+        reader = Browser(cls.base).login("reader", cls.keys[1])
+        reader.request(INDEX, 404)
+        if reader.read("/live/v1/channels.json")["channels"]:
+            raise AssertionError("Legacy channel exposed")
+        if "المنشأ غير موثّق".encode() not in cls.editor.request("/admin/desk/"):
+            raise AssertionError("Missing editorial explanation")
 
     def setUp(self):
         self.clock.return_value = self.hls.START
         self.reader = Browser(self.base).login("reader", self.keys[1])
         self.editor.request(EDIT, 302, **self.form, published="on")
+
+    def test_rights(self):
+        public = dict(self.form, published="on", starts_0="2027-02-09", ends_0="2027-02-10")
+        for invalid in (dict(provenance=""), dict(provenance="https://example.invalid/"),
+                        dict(ends_0=""), dict(ends_0="2027-02-09")):
+            self.assertIn(b"errorlist", self.editor.request(EDIT, **dict(public, **invalid)))
+        self.editor.request(EDIT, 302, **public)
+        self.reader.request(EDIT, 302, **self.form)
+        start = datetime(2027, 2, 9, tzinfo=timezone.utc)
+        end = start + timedelta(days=1)
+        tick = timedelta(microseconds=1)
+        paths = ("source.json", "hls/index.m3u8", "hls/0.ts", "window/index.m3u8", "window/0.ts")
+        with patch("cms.models.now") as clock:
+            for instant, reason in [(start - tick, "لم تبدأ الإتاحة"), (start, ""),
+                                    (end - tick, ""), (end, "انتهت الإتاحة"),
+                                    (end + tick, "انتهت الإتاحة")]:
+                with self.subTest(instant=instant):
+                    clock.return_value = instant
+                    rows = self.reader.read("/live/v1/channels.json")["channels"]
+                    self.assertEqual(len(rows), 0 if reason else 1)
+                    if reason:
+                        self.assertIn(reason.encode(), self.editor.request("/admin/desk/"))
+                    for suffix in [".mp4", *("/" + path for path in paths)]:
+                        body = self.reader.request("/live/v1/r27-c1" + suffix, 404 if reason else 200)
+                        self.assertEqual(bool(body), not reason)
 
     def test_access(self):
         from django.contrib.auth.models import Permission, User

@@ -235,7 +235,19 @@ Use the private demo database and editor/reader accounts above. Run
 `python3 accounts.py --channels`. Migration alone grants no channel access.
 Start `R27_VIDEO=1 python3 manage.py serve` on loopback. In Django admin,
 open قنوات تجريبية, enter a name, group and positive position, and save.
-Check منشورة to publish or clear it to withdraw. There is no URL field.
+For this project's local silent test patterns only, select منشأ المادة
+and supply both UTC bounds. Check منشورة to publish or clear it to withdraw.
+Migration 0005 keeps old publication flags but assigns no provenance or
+dates. Recheck each old row before explicitly attesting it. There is no URL
+field. This editorial record does not establish legal rights.
+
+The reader index, source, MP4, static and rolling HLS playlists and segments
+require a published channel and a recognized origin with start <= now < end
+on each new request. Refresh stale lists. Expiry cannot recall delivered
+bytes. Episodes, artwork and territory rules are outside this channel policy.
+Run `python3 -B window_acceptance.py -v` for the populated SQLite upgrade,
+editor validation and controlled UTC boundaries on loopback. Test forms
+use fixed synthetic dates only. No defaults are applied to editor input.
 
 Using the same local non-staff reader session with both cms.watch and
 cms.watch_channels, GET /live/v1/channels.json returns a channels array

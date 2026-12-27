@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from urllib.request import Request
 
-from acceptance import Browser, CAT, META, server
+from acceptance import PATTERN, Browser, CAT, META, server
 from postgres_acceptance import cluster
 
 INDEX = "/live/v1/channels.json"
@@ -24,7 +24,8 @@ class Channels(unittest.TestCase):
     def setUpClass(cls):
         root = cls.enterClassContext(tempfile.TemporaryDirectory(prefix="r27-pg-", dir="/tmp"))
         os.environ.update(R27_PG_SOCKET=root, R27_DB="r27_test", HOME=root)
-        cls.enterClassContext(cluster(Path(root)))
+        data = Path(cls.enterClassContext(tempfile.TemporaryDirectory()))
+        cls.enterClassContext(cluster(Path(root), data_root=data))
         import accounts
         from django.apps import apps
         from django.db import connections
@@ -52,7 +53,7 @@ class Channels(unittest.TestCase):
         subprocess.run([sys.executable, "-B", "accounts.py", "--channels"], check=True)
         self.assertEqual(reader.read(INDEX), {"channels": []})
         self.assertIn("اسم القناة".encode(), editor.request(ADD))
-        draft = dict(name="شروق", group="تجارب", position=20, _save="save")
+        draft = dict(**PATTERN, name="شروق", group="تجارب", position=20, _save="save")
         editor.request(ADD, 302, **draft)
         self.assertFalse(LiveChannel.objects.get(pk=1).published)
         reader.request(ADD, 302, **draft)

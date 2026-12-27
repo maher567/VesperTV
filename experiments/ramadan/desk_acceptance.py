@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from acceptance import Browser, server
+from acceptance import PATTERN, Browser, server
 
 DESK = "/admin/desk/"
 
@@ -51,7 +51,7 @@ class Desk(unittest.TestCase):
         for number, title, day in [(2, "الصندوق الأزرق", "2099-02-15"), (3, "قارب الغياب", "")]:
             get("/admin/cms/episode/add/", 302, **dict(form, number=number, title=title,
                 release_0=day, release_1="19:00:00" if day else ""))
-        station = dict(name="أفق", group="طبيعة", position=1, _save="save")
+        station = dict(**PATTERN, name="أفق", group="طبيعة", position=1, _save="save")
         get("/admin/cms/livechannel/add/", 302, **station, published="on")
         get("/admin/cms/livechannel/add/", 302, **dict(station, name="شروق", position=2))
         page = get(DESK).decode()
