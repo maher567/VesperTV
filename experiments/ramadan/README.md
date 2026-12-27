@@ -310,3 +310,31 @@ up to eight episodes per filter, six newest series with available episode
 counts, and the first six channels in display order. Follow list links
 for the full collections. Run `python3 -B desk_acceptance.py -v` for
 the disposable SQLite and loopback HTTP checks.
+
+### Synthetic series art (0004)
+
+The editor desk links الصور to the series artwork form. Use the pinned
+Pillow 13.0.0 (MIT-CMU, JPEG and zlib enabled) in the same local environment
+for generation and validation. From this directory run the following,
+keeping the private directory outside the checkout:
+
+    generator="$PWD/cms/patterns.py"
+    samples=$(mktemp -d)
+    (cd "$samples" && python3 -B "$generator")
+    echo "$samples"
+    python3 manage.py migrate
+    python3 manage.py serve
+
+Choose cover.png (640×960) or backdrop.jpg (3840×2160) and confirm the
+local generator and GPL-3.0-only terms. The raw CSRF-protected POST accepts
+only those two exact generated files (up to 1 MiB each). Different encoder
+versions can change bytes. Regenerate locally rather than relaxing checks.
+The form replaces a single slot. Arbitrary files, renamed samples, metadata
+additions and URL imports are unsupported. The DB stores re-encoded pixels,
+slot, series, source and license. Backups include those bytes.
+
+The same reader session can GET /art/r27-s1/cover or /art/r27-s1/backdrop
+for series 1 only while a released episode exists. No public media mount,
+catalog image fields or Flutter integration. Withdrawal blocks future reads.
+Run `python3 -B art_acceptance.py -v` to exercise upload and retrieval over
+loopback with disposable SQLite. No generated files belong in Git.

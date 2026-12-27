@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>صور المسلسل</title>
+<style>
+body{background:#101d37;color:white;font:18px/1.7 system-ui;margin:5vh auto;padding:1rem;max-width:42rem}
+input,select,button{font:inherit;max-width:100%}
+label{display:block;margin:1em 0}
+a,output{color:#95ead4}
+button{background:#95ead4;border:none;border-radius:.6rem;padding:.4em 1em}
+:focus-visible{outline:3px solid #ffcf84;outline-offset:4px}
+</style>
+<a href="{% url 'desk' %}">لوحة التحرير ←</a>
+<h1>صور المسلسل · {{ series.name }}</h1>
+<p>الغلاف {% if 'cover' in slots %}محفوظ{% else %}غير مضاف{% endif %} · الخلفية {% if 'backdrop' in slots %}محفوظة{% else %}غير مضافة{% endif %}</p>
+<form method="post">
+{% csrf_token %}
+<label>الصورة
+<select id="slot"><option value="cover">غلاف · cover.png</option><option value="backdrop">خلفية · backdrop.jpg</option></select></label>
+<label>ملف محلي حتى ١ ميبيبايت
+<input id="upload" type="file" accept="image/png,image/jpeg" required></label>
+<label><input type="checkbox" required> أؤكد أن الملف من مولّد المشروع المحلي vesper-pattern-v1 بترخيص GPL-3.0-only.</label>
+<button>حفظ الصورة أو استبدالها</button>
+<output role="status"></output>
+</form>
+<script>
+const form = document.querySelector('form');
+form.onsubmit = async event => {
+  event.preventDefault();
+  const file = document.querySelector('#upload').files[0];
+  const slot = document.querySelector('#slot').value;
+  const message = document.querySelector('output');
+  message.textContent = 'تعذّر الحفظ. تحقّق من الملف والمصدر.';
+  if (file.size > 1048576 || file.name !== (slot === 'cover' ? 'cover.png' : 'backdrop.jpg')) return;
+  const button = form.querySelector('button');
+  button.disabled = true;
+  try {
+    const response = await fetch(location.pathname, {
+      method:'POST', mode:'same-origin', redirect:'error', body:file,
+      headers:{'X-CSRFToken':form.elements.csrfmiddlewaretoken.value,
+        'X-Art-Name':file.name,'X-Art-Slot':slot,
+        'X-Art-Source':'vesper-pattern-v1','X-Art-License':'GPL-3.0-only'}
+    });
+    if (response.status === 204) location.reload();
+  } finally { button.disabled = false; }
+};
+</script>
+</html>

@@ -68,3 +68,14 @@ class LiveChannel(models.Model):
         verbose_name_plural = "قنوات تجريبية"
         ordering = ("position", "id")
         permissions = [("watch_channels", "Read published synthetic channels")]
+
+
+class SeriesArt(models.Model):
+    series = models.ForeignKey(Series, on_delete=models.CASCADE)
+    slot = models.CharField(max_length=10, choices=[("cover", "cover"), ("backdrop", "backdrop")])
+    source = models.CharField(max_length=32)
+    license_code = models.CharField(max_length=32)
+    data = models.BinaryField()
+
+    class Meta:
+        unique_together = ("series", "slot")

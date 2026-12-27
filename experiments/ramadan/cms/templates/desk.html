@@ -57,7 +57,7 @@ bdi{color:#9ff3df;letter-spacing:1px}
 <aside>
 <section>
 <div class="line"><h2>المسلسلات · {{ series_count }}</h2>{% if perms.cms.add_series %}<a href="{% url 'admin:cms_series_add' %}">＋ مسلسل</a>{% endif %}</div>
-{% for s in series %}<div class="row"><a href="{% url 'admin:cms_series_change' s.pk %}">{{ s.name }}</a><small>حلقات متاحة · {{ s.visible }}</small></div>{% empty %}<p>لا توجد مسلسلات.</p>{% endfor %}
+{% for s in series %}<div class="row"><a href="{% url 'admin:cms_series_change' s.pk %}">{{ s.name }}</a><a href="{% url 'edit_art' s.pk %}">الصور</a><small>حلقات متاحة · {{ s.visible }}</small></div>{% empty %}<p>لا توجد مسلسلات.</p>{% endfor %}
 <a href="{% url 'admin:cms_series_changelist' %}">جميع المسلسلات ←</a>
 </section>
 {% if perms.cms.change_livechannel %}

@@ -5,10 +5,11 @@ from django.http import HttpResponse, JsonResponse
 from django.urls import path, re_path
 from django.views.decorators.cache import never_cache
 from adapter import MANIFEST, silence
+from .art import edit_art
 from .desk import desk
 from .clip import CLIP, deliver
 from .hls import deliver_hls
-from .models import Audit, Episode, LiveChannel, Series
+from .models import Audit, Episode, LiveChannel, Series, SeriesArt
 
 
 def show(series):
@@ -16,7 +17,7 @@ def show(series):
 
 
 @never_cache
-def hub(request, kind, pk=None, skip=0, asset=None):
+def hub(request, kind, pk=None, skip=0, asset=None, slot=None):
     if kind == "channel_hls":
         if request.META.get("HTTP_HOST") != f"127.0.0.1:{request.META['SERVER_PORT']}":
             return HttpResponse(status=400)
@@ -46,6 +47,13 @@ def hub(request, kind, pk=None, skip=0, asset=None):
     if kind == "schedule":
         return JsonResponse({"slots": Episode.schedule()})
     episodes = Episode.visible()
+    if kind == "art":
+        row = SeriesArt.objects.filter(series_id=pk, slot=slot,
+            series_id__in=episodes.values("series_id")).first()
+        if row is None:
+            return HttpResponse(status=404)
+        return HttpResponse(bytes(row.data), content_type="image/png" if slot == "cover" else "image/jpeg",
+                            headers={"X-Content-Type-Options": "nosniff"})
     if kind == "manifest":
         return JsonResponse(MANIFEST)
     if kind == "catalog":
@@ -70,6 +78,8 @@ def hub(request, kind, pk=None, skip=0, asset=None):
 
 EXT = "mp4" if CLIP is not None else "wav"
 urlpatterns = [
+    path("admin/desk/series/<int:pk>/art/", admin.site.admin_view(edit_art), name="edit_art"),
+    re_path(r"^art/r27-s(?P<pk>[1-9][0-9]{0,17})/(?P<slot>cover|backdrop)\Z", hub, {"kind": "art"}),
     path("admin/desk/", admin.site.admin_view(desk), name="desk"),
     path("admin/", admin.site.urls),
     path("login/", LoginView.as_view(template_name="reader.html")),
