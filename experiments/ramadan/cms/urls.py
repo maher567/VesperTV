@@ -5,7 +5,7 @@ from django.http import HttpResponse, JsonResponse
 from django.urls import path
 from django.views.decorators.cache import never_cache
 from adapter import MANIFEST, silence
-from .clip import CLIP
+from .clip import CLIP, deliver
 from .models import Audit, Episode, Series
 
 
@@ -16,9 +16,10 @@ def show(series):
 @never_cache
 def hub(request, kind, pk=None, skip=0):
     user = request.user
-    if request.method != "GET" or not user.has_perm("cms.watch") or user.is_staff:
+    head = request.method == "HEAD" and kind == "media" and CLIP is not None
+    if (request.method != "GET" and not head) or not user.has_perm("cms.watch") or user.is_staff:
         Audit.objects.create(actor=user.pk, action="denied." + kind)
-        return JsonResponse({"error": 403}, status=403)
+        return HttpResponse(status=403) if head else JsonResponse({"error": 403}, status=403)
     episodes = Episode.visible()
     if kind == "manifest":
         return JsonResponse(MANIFEST)
@@ -34,12 +35,12 @@ def hub(request, kind, pk=None, skip=0):
     elif episodes.filter(pk=pk).exists():
         if kind == "media":
             if CLIP is not None:
-                return HttpResponse(CLIP, content_type="video/mp4")
+                return deliver(request)
             return HttpResponse(silence(), content_type="audio/wav")
         name = "فيديو اختبار صامت" if CLIP is not None else "صمت تجريبي"
         url = f"http://127.0.0.1:{request.META['SERVER_PORT']}/media/r27-e{pk}.{EXT}"
         return JsonResponse({"streams": [dict(name=name, url=url)]})
-    return JsonResponse({"error": 404}, status=404)
+    return HttpResponse(status=404) if head else JsonResponse({"error": 404}, status=404)
 
 
 EXT = "mp4" if CLIP is not None else "wav"

@@ -148,3 +148,23 @@ the stream descriptor and MP4 through an authenticated reader, then checks
 the stale card, refresh and reader permission loss in Flutter. The player
 uses a fake controller with real temporary bytes. No device rendering,
 production database or revocation of already buffered media is exercised.
+
+### Local MP4 byte ranges
+
+Run `python3 -B range_acceptance.py -v` here in the Django environment
+with FFmpeg and libx264 installed. The test uses a disposable SQLite database,
+loopback HTTP and generated credentials. It sets `R27_LARGE_CLIP=1` alongside
+`R27_VIDEO=1` for the server-only >1 MiB case, then checks the default small
+MP4 on a fresh server. Leave the large flag unset for Flutter.
+
+The local WSGI server generates one silent fragmented MP4 into a private
+temporary file at startup. It keeps the file until process exit and reads
+at independent offsets in blocks up to 64 KiB (Unix os.pread). This bounds
+application reads, not total process memory or file size. Each request to
+the stream's media URL checks reader permission and publication before
+revealing size. HEAD returns 200 and the full length without a body. GET
+returns 200, or 206 for a single inclusive bytes range (including open end
+or suffix). Malformed, multipart or unsatisfiable bytes ranges return 416
+with bytes */size. Unknown units and If-Range fall back to full GET because
+there is no validator. No in-flight cancellation or recovery of delivered
+bytes is provided. This does not implement live encoding or client seeking.
