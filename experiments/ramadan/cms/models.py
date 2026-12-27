@@ -21,6 +21,24 @@ class Episode(models.Model):
     release = models.DateTimeField("موعد النشر UTC", null=True, blank=True,
                                    help_text="اتركه فارغًا للمسودة أو لإلغاء النشر")
 
+    announce = models.BooleanField(
+        "أعلن اسم المسلسل ورقم الموسم والحلقة وموعدها للقرّاء", default=False)
+
+    def save(self, *args, **kwargs):
+        if self.release is None:
+            self.announce = False
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def schedule(cls):
+        instant = now()
+        rows = cls.objects.filter(announce=True, release__isnull=False).select_related("series")
+        upcoming = rows.filter(release__gt=instant).order_by("release", "pk")[:10]
+        recent = rows.filter(release__lte=instant).order_by("-release", "pk")[:10]
+        return [dict(series=e.series.name, season=e.season, episode=e.number,
+                     utc=e.release.isoformat(), available=e.release <= instant)
+                for e in [*upcoming, *recent]]
+
     class Meta:
         verbose_name = "حلقة"
         verbose_name_plural = "حلقات"

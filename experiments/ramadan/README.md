@@ -178,3 +178,32 @@ or suffix). Malformed, multipart or unsatisfiable bytes ranges return 416
 with bytes */size. Unknown units and If-Range fall back to full GET because
 there is no validator. No in-flight cancellation or recovery of delivered
 bytes is provided. This does not implement live encoding or client seeking.
+
+### Reader schedule in the connected developer preview
+
+Run the migrations above, including 0002. In the local editor set a UTC
+release and explicitly tick the announcement checkbox. It defaults off.
+Clearing release in the editor hides the row and resets consent. Checking
+the box authorizes disclosure of series name, season, episode number and
+time to authenticated readers. It does not expose an episode title, ID or
+URL. Catalog, metadata, stream and media still require publication.
+
+Open جدول العرض after signing in. The reader-only GET /schedule.json
+returns up to ten upcoming and ten most recent announced slots. The server
+decides availability at release <= UTC now. Flutter converts the timestamp
+to device-local time. Opening or refreshing with تحديث المواعيد replaces
+the list and its inline badges. No persistent reminders, polling, push or
+OS permissions. Changes require a refresh while the screen stays open.
+Returning to the catalog fetches it again using the same reader session.
+
+Focused test from the repo root with the environment described above:
+
+```sh
+TZ=Asia/Riyadh R27_TEST_SCHEDULE=1 flutter test --no-pub -j 1 -r expanded \
+  --dart-define=VESPER_ALPHA=true --dart-define=VESPER_LOCAL_CMS=true \
+  experiments/ramadan/app_route_test.dart --name 'CMS schedule'
+```
+
+The SQLite harness controls the publication clock only inside the test
+process. It crosses 2027-02-09 22:30 UTC at microsecond precision with
+real admin and reader HTTP requests. There is no HTTP clock override.

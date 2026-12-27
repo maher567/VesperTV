@@ -44,7 +44,10 @@ void main() {
     server = await Process.start('python3', [
       '-B',
       'experiments/ramadan/reader_scenario.py',
-      if (Platform.environment['R27_TEST_POSTGRES'] == '1') '--postgres'
+      if (Platform.environment['R27_TEST_SCHEDULE'] == '1')
+        '--schedule'
+      else if (Platform.environment['R27_TEST_POSTGRES'] == '1')
+        '--postgres'
     ], environment: {
       'R27_VIDEO': '1',
       'R27_LARGE_CLIP': '1',
@@ -123,7 +126,8 @@ void main() {
     expect(hits, 0);
   });
 
-  Future<void> journey(WidgetTester t, {bool pages = false}) async {
+  Future<void> journey(WidgetTester t,
+      {bool pages = false, bool schedule = false}) async {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(1280, 720);
     addTearDown(t.view.reset);
@@ -233,6 +237,54 @@ void main() {
       expect(temp.listSync(), isEmpty);
     }
 
+    if (schedule) {
+      await t.tap(find.text('جدول العرض'));
+      await finish();
+      expect(find.text('لا توجد مواعيد معلنة'), findsOneWidget);
+      await phase('announce');
+      final refreshSlots = find.text('تحديث المواعيد');
+      expect(Directionality.of(t.element(refreshSlots)), TextDirection.rtl);
+      await t.tap(refreshSlots);
+      await finish();
+      expect(find.text('قادمة'), findsOneWidget);
+      expect(find.textContaining('المفتاح'), findsNothing);
+      final local = DateTime.utc(2027, 2, 9, 22, 30).toLocal();
+      if (Platform.environment['TZ'] == 'Asia/Riyadh') {
+        expect(find.text('2027-02-10 01:30'), findsOneWidget);
+      }
+      expect(find.text(local.toString().substring(0, 16)), findsOneWidget);
+      await phase('due');
+      expect(Focus.of(t.element(refreshSlots)).hasFocus, isTrue);
+      await t.sendKeyEvent(LogicalKeyboardKey.select);
+      await finish();
+      expect(find.text('متاحة الآن'), findsOneWidget);
+      await phase('later');
+      await t.tap(refreshSlots);
+      await finish();
+      expect(find.text('متاحة الآن'), findsOneWidget);
+      await t.tap(find.text('العودة للفهرس'));
+      await finish();
+      expect(find.textContaining('سر الميناء'), findsWidgets);
+      await t.tap(find.text('جدول العرض'));
+      await finish();
+      await phase('withdraw');
+      await t.tap(refreshSlots);
+      await finish();
+      expect(find.text('لا توجد مواعيد معلنة'), findsOneWidget);
+      expect(find.text('متاحة الآن'), findsNothing);
+      await phase('announce');
+      await phase('due');
+      await t.tap(refreshSlots);
+      await finish();
+      expect(find.text('متاحة الآن'), findsOneWidget);
+      await phase('revoke');
+      await t.tap(refreshSlots);
+      await finish();
+      expect(find.text('متاحة الآن'), findsNothing);
+      expect(find.text('انتهت الجلسة أو سُحبت الصلاحية'), findsOneWidget);
+      expect(files, isEmpty);
+      return;
+    }
     await phase('publish');
     if (pages) {
       await phase('pages');
@@ -361,6 +413,11 @@ void main() {
     expect(find.text('الحلقة ١ · المفتاح'), findsOneWidget);
   }
 
+  if (Platform.environment['R27_TEST_SCHEDULE'] == '1') {
+    testWidgets('CMS schedule boundary and revocation',
+        (t) => journey(t, schedule: true));
+    return;
+  }
   testWidgets('CMS video from episode button to isolated Android boundary',
       (t) => journey(t));
   testWidgets('CMS second page via remote, refresh, withdrawal and revocation',

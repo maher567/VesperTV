@@ -6,10 +6,30 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
 from acceptance import Browser, EDIT, server
 
 
-def run(db):
+@contextmanager
+def timed_server(clock):
+    # Only the test subprocess can set the publication clock, via stdin.
+    from django.core.wsgi import get_wsgi_application
+    from threading import Thread
+    from unittest.mock import patch
+    from manage import Quiet, make_server
+    with patch("cms.models.now", side_effect=lambda: clock[0]), make_server(
+            "127.0.0.1", 0, get_wsgi_application(), handler_class=Quiet) as http:
+        worker = Thread(target=http.serve_forever)
+        worker.start()
+        try:
+            yield f"http://127.0.0.1:{http.server_port}"
+        finally:
+            http.shutdown()
+            worker.join()
+
+
+def run(db, schedule=False):
     os.environ["R27_DB"] = str(db)
     subprocess.run([sys.executable, "manage.py", "migrate", "--noinput", "-v0"], check=True)
     import accounts
@@ -24,9 +44,11 @@ def run(db):
     watch = Permission.objects.get(content_type__app_label="cms", codename="watch")
     form = dict(series=1, season=1, number=1, title="المفتاح", release_0="",
                 release_1="", _save="save")
+    instant = datetime(2027, 2, 9, 22, 30, tzinfo=timezone.utc)
+    clock = [instant - timedelta(microseconds=1)]
     port = 0
     while True:
-        with server(db, port) as base:
+        with (timed_server(clock) if schedule else server(db, port)) as base:
             if not port:
                 port = int(base.split(":")[-1])
                 editor = Browser(base).login("editor", secret)
@@ -41,7 +63,28 @@ def run(db):
                     break
                 if action == "stop":
                     return
-                if action == "pages":
+                if schedule and action in ("announce", "due", "later"):
+                    probe = Browser(base).login("reader", password)
+                    if action == "announce":
+                        clock[0] = instant - timedelta(microseconds=1)
+                        fields = dict(form, release_0="2027-02-09", release_1="22:30:00")
+                        editor.request(EDIT, 302, **fields)
+                        if probe.read("/schedule.json")["slots"]:
+                            raise RuntimeError("Unannounced release leaked")
+                        editor.request(EDIT, 302, **fields, announce="on")
+                        editor.request("/schedule.json", 403)
+                        Browser(base).request("/schedule.json", 403)
+                        probe.request("/meta/series/r27-s1.json", 404)
+                        probe.request("/stream/series/r27-e1.json", 404)
+                        probe.request("/media/r27-e1.mp4", 404)
+                    else:
+                        clock[0] = instant + timedelta(microseconds=int(action == "later"))
+                        probe.request("/stream/series/r27-e1.json")
+                    if probe.read("/schedule.json")["slots"] != [
+                            dict(series="سر الميناء", season=1, episode=1,
+                                 utc=instant.isoformat(), available=action != "announce")]:
+                        raise RuntimeError("Incorrect schedule or extra fields")
+                elif action == "pages":
                     from cms.models import Series, Episode
                     from django.utils.timezone import now
                     titles = Series.objects.bulk_create([
@@ -104,8 +147,8 @@ if __name__ == "__main__":
                 finally:
                     from django.db import connections
                     connections.close_all()
-    elif len(sys.argv) == 1:
+    elif sys.argv[1:] in ([], ["--schedule"]):
         with tempfile.TemporaryDirectory() as temp:
-            run(Path(temp) / "cms.sqlite3")
+            run(Path(temp) / "cms.sqlite3", schedule=bool(sys.argv[1:]))
     else:
         sys.exit("Use --postgres or omit for SQLite")

@@ -20,6 +20,8 @@ def hub(request, kind, pk=None, skip=0):
     if (request.method != "GET" and not head) or not user.has_perm("cms.watch") or user.is_staff:
         Audit.objects.create(actor=user.pk, action="denied." + kind)
         return HttpResponse(status=403) if head else JsonResponse({"error": 403}, status=403)
+    if kind == "schedule":
+        return JsonResponse({"slots": Episode.schedule()})
     episodes = Episode.visible()
     if kind == "manifest":
         return JsonResponse(MANIFEST)
@@ -48,6 +50,7 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("login/", LoginView.as_view(template_name="reader.html")),
     path("logout/", LogoutView.as_view(next_page="/login/")),
+    path("schedule.json", hub, {"kind": "schedule"}),
     path("manifest.json", hub, {"kind": "manifest"}),
     path("catalog/series/ramadan.json", hub, {"kind": "catalog"}),
     path("catalog/series/ramadan/skip=<int:skip>.json", hub, {"kind": "catalog"}),

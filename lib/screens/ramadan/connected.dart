@@ -11,6 +11,7 @@ class ConnectedShelf extends StatefulWidget {
   const ConnectedShelf(
       {super.key, required this.port, required this.client, this.play});
   final Future<void> Function(ArchiveApiService, ArchiveVideo)? play;
+  // Borrowed from ReaderScreen, which also owns the schedule session.
   final http.Client client;
   final int port;
   @override
@@ -99,12 +100,6 @@ class _ConnectedShelfState extends State<ConnectedShelf> {
       throw const FormatException('Unexpected series');
     }
     return full;
-  }
-
-  @override
-  void dispose() {
-    api.close();
-    super.dispose();
   }
 
   @override

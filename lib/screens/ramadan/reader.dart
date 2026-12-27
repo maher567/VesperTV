@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'clip_player.dart';
+import 'schedule.dart';
 import 'connected.dart' show ConnectedShelf;
 
 /// Private cookie jar for exactly one loopback origin. Never follow redirects.
@@ -126,6 +127,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
   bool busy = false;
   bool signingOut = false;
   bool opening = false;
+  bool schedule = false;
   String error = '';
 
   Future<void> change() async {
@@ -141,6 +143,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
         await current.logout();
         session = null;
       } else {
+        schedule = false;
         final value = password.text;
         password.clear();
         final next = ReaderSession(widget.port, () {
@@ -184,44 +187,59 @@ class _ReaderScreenState extends State<ReaderScreen> {
                 child: AbsorbPointer(
                     absorbing: opening,
                     child: Column(children: [
-                      Align(
-                          alignment: AlignmentDirectional.centerEnd,
-                          child: TextButton(
-                              onPressed: change, child: const Text('خروج'))),
+                      Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            TextButton.icon(
+                                onPressed: () =>
+                                    setState(() => schedule = !schedule),
+                                icon: Icon(schedule
+                                    ? Icons.grid_view
+                                    : Icons.calendar_month),
+                                label: Text(
+                                    schedule ? 'العودة للفهرس' : 'جدول العرض')),
+                            TextButton(
+                                onPressed: change, child: const Text('خروج')),
+                          ]),
                       Expanded(
-                          child: ConnectedShelf(
-                              port: widget.port,
-                              client: session!,
-                              play: widget.open == null
-                                  ? null
-                                  : (api, episode) async {
-                                      if (busy || opening || session == null) {
-                                        return;
-                                      }
-                                      final current = session!;
-                                      setState(() => opening = true);
-                                      try {
-                                        await deliverClip(
-                                            context,
-                                            current.base,
-                                            current,
-                                            api,
-                                            episode,
-                                            widget.open!);
-                                      } catch (_) {
-                                        if (context.mounted &&
-                                            session == current) {
-                                          ScaffoldMessenger.of(context)
-                                              .showSnackBar(const SnackBar(
-                                                  content: Text(
-                                                      'تعذّر تشغيل الحلقة. تحقّق من الإتاحة وحدّث الفهرس.')));
-                                        }
-                                      } finally {
-                                        if (mounted) {
-                                          setState(() => opening = false);
-                                        }
-                                      }
-                                    })),
+                          child: schedule
+                              ? ReleaseSchedule(
+                                  client: session!, base: session!.base)
+                              : ConnectedShelf(
+                                  port: widget.port,
+                                  client: session!,
+                                  play: widget.open == null
+                                      ? null
+                                      : (api, episode) async {
+                                          if (busy ||
+                                              opening ||
+                                              session == null) {
+                                            return;
+                                          }
+                                          final current = session!;
+                                          setState(() => opening = true);
+                                          try {
+                                            await deliverClip(
+                                                context,
+                                                current.base,
+                                                current,
+                                                api,
+                                                episode,
+                                                widget.open!);
+                                          } catch (_) {
+                                            if (context.mounted &&
+                                                session == current) {
+                                              ScaffoldMessenger.of(context)
+                                                  .showSnackBar(const SnackBar(
+                                                      content: Text(
+                                                          'تعذّر تشغيل الحلقة. تحقّق من الإتاحة وحدّث الفهرس.')));
+                                            }
+                                          } finally {
+                                            if (mounted) {
+                                              setState(() => opening = false);
+                                            }
+                                          }
+                                        })),
                     ]))),
             if (opening) const Center(child: CircularProgressIndicator()),
           ]));
